@@ -1,4 +1,3 @@
-// src/components/ProposedTitle/ProposedTitle.jsx
 import React, { useState, useEffect, useCallback, useContext, useRef, useMemo } from 'react';
 import axios from 'axios';
 import {
@@ -7,6 +6,7 @@ import {
   RefreshCw, UserCheck, User, Loader2,
   MessageSquare, Users, Shield, CalendarDays,
   BookOpen, Lock, Unlock, Award, Info, ArrowRight,
+  ListChecks,
 } from 'lucide-react';
 
 import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
@@ -19,18 +19,11 @@ import { CommentContext } from '../../contexts/CommentContext/CommentContext';
 import DetailsModal from './DetailsModal';
 import ProfessionalLoadingScreen from './ProfessionalLoadingScreen';
 import PdfViewer from '../ReusablePDFviewer/PDFViewer';
-import ChapterProgressionPanel from "../ProposedTitle/Modal/ChapterProgressionalPanel"
+// ⭐ REMOVED: import ChapterProgressionPanel
+import ChapterMilestonePanel from './ChapterMilestonePanel';
 
-// ============================================================
-// SEQUENTIAL CHAPTER CONSTANTS
-// ============================================================
 const SEQUENTIAL_CHAPTERS = [
-  'Chapter 1',
-  'Chapter 2',
-  'Chapter 3',
-  'Chapter 4',
-  'Chapter 5',
-  'Full Manuscript',
+  'Chapter 1', 'Chapter 2', 'Chapter 3', 'Chapter 4', 'Chapter 5', 'Full Manuscript',
 ];
 
 // ============================================================
@@ -42,19 +35,16 @@ const getApprovalVal = (approvals, chapter) => {
   if (typeof approvals === 'object') return approvals[chapter] === true;
   return false;
 };
-
 const isFullyProceeded = (item) => {
   if (!item) return false;
   const approvals = item.chapterProgressionApprovals || {};
   return SEQUENTIAL_CHAPTERS.every((ch) => getApprovalVal(approvals, ch));
 };
-
 const getRemainingChaptersForDefense = (item) => {
   if (!item) return SEQUENTIAL_CHAPTERS.length;
   const approvals = item.chapterProgressionApprovals || {};
   return SEQUENTIAL_CHAPTERS.filter((ch) => !getApprovalVal(approvals, ch)).length;
 };
-
 const getNextSequentialChapter = (item) => {
   if (!item) return null;
   const approvals = item.chapterProgressionApprovals || {};
@@ -69,9 +59,7 @@ const getNextSequentialChapter = (item) => {
 // ============================================================
 const GLOBAL_KEY = '__global__';
 const PROCEEDINGS_KEY = '__proceedings__';
-
-const isProceedings = (a) =>
-  a?.annotationType === 'proceedings' || a?.type === 'proceedings';
+const isProceedings = (a) => a?.annotationType === 'proceedings' || a?.type === 'proceedings';
 
 const hexToRgb = (hex) => {
   const clean = (hex || '#fbbf24').replace('#', '');
@@ -81,7 +69,6 @@ const hexToRgb = (hex) => {
     b: parseInt(clean.slice(4, 6), 16) / 255,
   };
 };
-
 const wrapTextForPdf = (text, font, fontSize, maxWidth) => {
   const words = String(text || '').split(/\s+/);
   const lines = [];
@@ -91,14 +78,11 @@ const wrapTextForPdf = (text, font, fontSize, maxWidth) => {
     if (font.widthOfTextAtSize(test, fontSize) > maxWidth) {
       if (current) lines.push(current);
       current = word;
-    } else {
-      current = test;
-    }
+    } else current = test;
   }
   if (current) lines.push(current);
   return lines;
 };
-
 const getActualDisplayStatus = (item) => {
   if (item.status === 'Ready for Defense') return 'Ready for Defense';
   if (item.status === 'for_schedule') return 'For Defense Scheduling';
@@ -111,7 +95,6 @@ const getActualDisplayStatus = (item) => {
   }
   return item.status || 'Pending';
 };
-
 const getStatusBadgeClass = (displayStatus) => {
   const badges = {
     'Mentors Confirmed': 'bg-blue-100 text-blue-900 border-blue-300',
@@ -127,7 +110,6 @@ const getStatusBadgeClass = (displayStatus) => {
   };
   return badges[displayStatus] || 'bg-slate-100 text-slate-800 border-slate-200';
 };
-
 const getStatusIconComponent = (displayStatus) => {
   switch (displayStatus) {
     case 'Mentors Confirmed': return <CheckCircle2 className="w-3.5 h-3.5" />;
@@ -143,15 +125,12 @@ const getStatusIconComponent = (displayStatus) => {
     default: return <Clock className="w-3.5 h-3.5" />;
   }
 };
-
 const formatDate = (dateString) => {
   if (!dateString) return 'N/A';
   return new Date(dateString).toLocaleString('en-US', {
-    month: 'short', day: 'numeric', year: 'numeric',
-    hour: '2-digit', minute: '2-digit',
+    month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit',
   });
 };
-
 const getActionBadgeClass = (action) => {
   switch (action?.toLowerCase()) {
     case 'create': return 'bg-blue-100 text-blue-700 border-blue-200';
@@ -165,7 +144,6 @@ const getActionBadgeClass = (action) => {
     default: return 'bg-slate-100 text-slate-700 border-slate-200';
   }
 };
-
 const getLatestTrackingEntry = (submission) => {
   const tracking = submission?.titleUrlTracking;
   if (!Array.isArray(tracking) || tracking.length === 0) return null;
@@ -173,7 +151,7 @@ const getLatestTrackingEntry = (submission) => {
 };
 
 // ============================================================
-// ⭐ BACKEND COMMENT → ANNOTATION (with proceedings support)
+// BACKEND COMMENT → ANNOTATION
 // ============================================================
 const backendCommentToAnnotation = (comment) => {
   const pos = comment.position || {};
@@ -181,7 +159,6 @@ const backendCommentToAnnotation = (comment) => {
   const y = pos.y ?? 0.1;
   const w = pos.width ?? pos.w ?? 0.03;
   const h = pos.height ?? pos.h ?? 0.03;
-
   let localType = 'comment';
   const backendType = comment.annotationType || 'text';
   if (backendType === 'highlight') localType = 'highlight';
@@ -190,61 +167,45 @@ const backendCommentToAnnotation = (comment) => {
   else if (backendType === 'region') localType = 'region';
   else if (backendType === 'global') localType = 'global';
   else if (backendType === 'proceedings') localType = 'proceedings';
-
   const author = comment.userId
     ? `${comment.userId.first_name || ''} ${comment.userId.last_name || ''}`.trim() || 'Mentor'
     : 'Mentor';
-
   return {
-    id: comment._id,
-    backendId: comment._id,
-    type: localType,
+    id: comment._id, backendId: comment._id, type: localType,
     shape: comment.shape || pos.shape || 'rectangle',
     x, y, w, h,
-    text: comment.text || '',
-    quoted: comment.selectedText || '',
-    color: comment.color || '#fbbf24',
-    author,
+    text: comment.text || '', quoted: comment.selectedText || '',
+    color: comment.color || '#fbbf24', author,
     pageNum: comment.pageNumber ?? null,
     createdAt: comment.createdAt || new Date().toISOString(),
     __fromBackend: true,
   };
 };
-
 const mergeBackendCommentsIntoAnnotations = (existing, backendComments) => {
   if (!Array.isArray(backendComments) || backendComments.length === 0) return existing;
-
   const next = { ...existing };
   const seenIds = new Set();
   Object.values(next).forEach(list => (list || []).forEach(a => {
     if (a.id) seenIds.add(String(a.id));
     if (a.backendId) seenIds.add(String(a.backendId));
   }));
-
   backendComments.forEach((c) => {
     const cid = String(c._id);
     if (seenIds.has(cid)) return;
     const ann = backendCommentToAnnotation(c);
     seenIds.add(cid);
-
     let key;
-    if (isProceedings(ann)) {
-      key = PROCEEDINGS_KEY;
-    } else if (ann.type === 'global') {
-      key = GLOBAL_KEY;
-    } else {
-      key = `page_${ann.pageNum || 1}`;
-    }
-
+    if (isProceedings(ann)) key = PROCEEDINGS_KEY;
+    else if (ann.type === 'global') key = GLOBAL_KEY;
+    else key = `page_${ann.pageNum || 1}`;
     if (!next[key]) next[key] = [];
     next[key].push(ann);
   });
-
   return next;
 };
 
 // ============================================================
-// STATUS STEPPER — ⭐ BLUE / YELLOW THEME
+// STATUS STEPPER
 // ============================================================
 const STATUS_STEPS = [
   { key: 'Pending', label: 'Proposal Submitted', icon: Clock },
@@ -252,19 +213,16 @@ const STATUS_STEPS = [
   { key: 'For Schedule', label: 'Defense Scheduling', icon: CalendarDays },
   { key: 'Ready for Defense', label: 'Ready for Defense', icon: Shield },
 ];
-
 const getStepIndexFromStatus = (status) => {
   if (status === 'Ready for Defense' || status === 'Done') return 3;
   if (status === 'for_schedule') return 2;
   if (status === 'Approved') return 1;
   return 0;
 };
-
 const StatusStepper = ({ status, compact = false }) => {
   const currentStep = getStepIndexFromStatus(status);
   const isTerminalNegative = status === 'Rejected' || status === 'Revision';
   const isFullyDone = status === 'Ready for Defense' || status === 'Done';
-
   return (
     <div className={`flex items-center ${compact ? 'gap-1' : 'gap-2'}`}>
       {STATUS_STEPS.map((step, index) => {
@@ -272,13 +230,11 @@ const StatusStepper = ({ status, compact = false }) => {
         const isCompleted = isFullyDone ? true : index < currentStep;
         const isActive = !isFullyDone && index === currentStep;
         const isRejected = isActive && isTerminalNegative;
-
         let circleClass = 'bg-blue-50 text-blue-300 border-blue-200';
         if (isCompleted) circleClass = 'bg-blue-900 text-yellow-300 border-blue-900';
         if (isActive && !isRejected) circleClass = 'bg-yellow-400 text-blue-950 border-yellow-400 ring-2 ring-yellow-200';
         if (isRejected) circleClass = 'bg-rose-500 text-white border-rose-500 ring-2 ring-rose-200';
         const lineClass = isFullyDone || index < currentStep ? 'bg-blue-900' : 'bg-blue-200';
-
         return (
           <React.Fragment key={step.key}>
             <div className="flex flex-col items-center">
@@ -286,9 +242,7 @@ const StatusStepper = ({ status, compact = false }) => {
                 {isCompleted ? <CheckCircle2 className={compact ? 'w-3 h-3' : 'w-4 h-4'} /> : <Icon className={compact ? 'w-3 h-3' : 'w-4 h-4'} />}
               </div>
               {!compact && (
-                <span className={`mt-1 text-[10px] font-medium whitespace-nowrap ${isCompleted || isActive ? 'text-blue-950' : 'text-blue-300'}`}>
-                  {step.label}
-                </span>
+                <span className={`mt-1 text-[10px] font-medium whitespace-nowrap ${isCompleted || isActive ? 'text-blue-950' : 'text-blue-300'}`}>{step.label}</span>
               )}
             </div>
             {index < STATUS_STEPS.length - 1 && (
@@ -302,80 +256,50 @@ const StatusStepper = ({ status, compact = false }) => {
 };
 
 // ============================================================
-// CUSTOM PROMPT MODAL (replaces window.prompt / window.confirm)
+// PROMPT MODAL
 // ============================================================
 const PromptModal = ({ isOpen, title, message, placeholder, defaultValue, requireDelete, onConfirm, onCancel }) => {
   const [value, setValue] = useState(defaultValue || '');
   const inputRef = useRef(null);
-
   useEffect(() => {
-    if (isOpen) {
-      setValue(defaultValue || '');
-      setTimeout(() => inputRef.current?.focus(), 100);
-    }
+    if (isOpen) { setValue(defaultValue || ''); setTimeout(() => inputRef.current?.focus(), 100); }
   }, [isOpen, defaultValue]);
-
   useEffect(() => {
     if (!isOpen) return;
     const handler = (e) => {
       if (e.key === 'Escape') onCancel?.();
       if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
-        if (requireDelete) {
-          if (value.trim().toUpperCase() === 'DELETE') onConfirm?.(value);
-        } else {
-          if (value.trim()) onConfirm?.(value);
-        }
+        if (requireDelete) { if (value.trim().toUpperCase() === 'DELETE') onConfirm?.(value); }
+        else { if (value.trim()) onConfirm?.(value); }
       }
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
   }, [isOpen, value, requireDelete, onConfirm, onCancel]);
-
   if (!isOpen) return null;
-
   const canSubmit = requireDelete ? value.trim().toUpperCase() === 'DELETE' : value.trim().length > 0;
-
   return (
     <div className="fixed inset-0 z-[200] flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-blue-950/60 backdrop-blur-sm" onClick={onCancel} />
       <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md border border-blue-200 overflow-hidden">
         <div className="bg-blue-900 px-5 py-3 border-b-4 border-yellow-400">
-          <h3 className="text-sm font-bold text-white flex items-center gap-2">
-            <MessageSquare className="w-4 h-4 text-yellow-300" />
-            {title || 'Input'}
-          </h3>
+          <h3 className="text-sm font-bold text-white flex items-center gap-2"><MessageSquare className="w-4 h-4 text-yellow-300" />{title || 'Input'}</h3>
         </div>
         <div className="p-5 space-y-3">
-          {message && (
-            <p className="text-xs text-slate-600 whitespace-pre-line leading-relaxed">{message}</p>
-          )}
-          <textarea
-            ref={inputRef}
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
+          {message && <p className="text-xs text-slate-600 whitespace-pre-line leading-relaxed">{message}</p>}
+          <textarea ref={inputRef} value={value} onChange={(e) => setValue(e.target.value)}
             placeholder={placeholder || (requireDelete ? 'Type DELETE to confirm' : 'Type here...')}
             rows={requireDelete ? 1 : 3}
-            className="w-full px-3 py-2 text-xs bg-blue-50 border border-blue-200 rounded-xl text-slate-800 placeholder:text-blue-400 outline-none focus:ring-2 focus:ring-yellow-400 focus:border-yellow-400 resize-none"
-          />
+            className="w-full px-3 py-2 text-xs bg-blue-50 border border-blue-200 rounded-xl text-slate-800 placeholder:text-blue-400 outline-none focus:ring-2 focus:ring-yellow-400 focus:border-yellow-400 resize-none" />
           {requireDelete && value.length > 0 && value.trim().toUpperCase() !== 'DELETE' && (
             <p className="text-[10px] text-rose-600 font-medium">Type DELETE exactly to confirm</p>
           )}
         </div>
         <div className="px-5 pb-4 flex items-center justify-end gap-2">
-          <button
-            onClick={onCancel}
-            className="px-3 py-1.5 text-xs font-medium text-blue-900 bg-blue-100 hover:bg-blue-200 rounded-lg transition"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={() => onConfirm?.(value)}
-            disabled={!canSubmit}
-            className={`px-3 py-1.5 text-xs font-medium text-white rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed ${
-              requireDelete ? 'bg-rose-600 hover:bg-rose-700' : 'bg-blue-900 hover:bg-blue-950'
-            }`}
-          >
+          <button onClick={onCancel} className="px-3 py-1.5 text-xs font-medium text-blue-900 bg-blue-100 hover:bg-blue-200 rounded-lg transition">Cancel</button>
+          <button onClick={() => onConfirm?.(value)} disabled={!canSubmit}
+            className={`px-3 py-1.5 text-xs font-medium text-white rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed ${requireDelete ? 'bg-rose-600 hover:bg-rose-700' : 'bg-blue-900 hover:bg-blue-950'}`}>
             {requireDelete ? 'Delete' : 'Confirm'}
           </button>
         </div>
@@ -385,7 +309,7 @@ const PromptModal = ({ isOpen, title, message, placeholder, defaultValue, requir
 };
 
 // ============================================================
-// CUSTOM CONFIRM MODAL (replaces window.confirm for simple yes/no)
+// SIMPLE CONFIRM MODAL
 // ============================================================
 const SimpleConfirmModal = ({ isOpen, title, message, confirmLabel, cancelLabel, color, icon: Icon, onConfirm, onCancel }) => {
   useEffect(() => {
@@ -397,9 +321,7 @@ const SimpleConfirmModal = ({ isOpen, title, message, confirmLabel, cancelLabel,
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
   }, [isOpen, onConfirm, onCancel]);
-
   if (!isOpen) return null;
-
   const colorMap = {
     blue: { header: 'bg-blue-900', accent: 'border-yellow-400', btn: 'bg-blue-900 hover:bg-blue-950 text-white' },
     yellow: { header: 'bg-blue-900', accent: 'border-yellow-400', btn: 'bg-yellow-400 hover:bg-yellow-300 text-blue-950' },
@@ -409,7 +331,6 @@ const SimpleConfirmModal = ({ isOpen, title, message, confirmLabel, cancelLabel,
     purple: { header: 'bg-purple-600', accent: 'border-purple-300', btn: 'bg-purple-600 hover:bg-purple-700 text-white' },
   };
   const c = colorMap[color] || colorMap.blue;
-
   return (
     <div className="fixed inset-0 z-[200] flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-blue-950/60 backdrop-blur-sm" onClick={onCancel} />
@@ -418,22 +339,10 @@ const SimpleConfirmModal = ({ isOpen, title, message, confirmLabel, cancelLabel,
           {Icon && <Icon className="w-4 h-4 text-yellow-300" />}
           <h3 className="text-sm font-bold text-white">{title || 'Confirm'}</h3>
         </div>
-        <div className="p-5">
-          <p className="text-xs text-slate-700 whitespace-pre-line leading-relaxed">{message}</p>
-        </div>
+        <div className="p-5"><p className="text-xs text-slate-700 whitespace-pre-line leading-relaxed">{message}</p></div>
         <div className="px-5 pb-4 flex items-center justify-end gap-2">
-          <button
-            onClick={onCancel}
-            className="px-3 py-1.5 text-xs font-medium text-blue-900 bg-blue-100 hover:bg-blue-200 rounded-lg transition"
-          >
-            {cancelLabel || 'Cancel'}
-          </button>
-          <button
-            onClick={onConfirm}
-            className={`px-3 py-1.5 text-xs font-medium rounded-lg transition ${c.btn}`}
-          >
-            {confirmLabel || 'Confirm'}
-          </button>
+          <button onClick={onCancel} className="px-3 py-1.5 text-xs font-medium text-blue-900 bg-blue-100 hover:bg-blue-200 rounded-lg transition">{cancelLabel || 'Cancel'}</button>
+          <button onClick={onConfirm} className={`px-3 py-1.5 text-xs font-medium rounded-lg transition ${c.btn}`}>{confirmLabel || 'Confirm'}</button>
         </div>
       </div>
     </div>
@@ -451,25 +360,20 @@ export default function ProposedTitle() {
     limit, search, setSearch, statusFilter, setStatusFilter,
     dateFrom, dateTo, groupIdFilter, totalProposedTitles,
     FetchProposedTitles, UpdateProposedTitle, customError,
-    ProceedChapter, RejectChapter,
+    // ⭐ REMOVED: ProceedChapter, RejectChapter (no longer used)
   } = useContext(ProposedTitleContext);
 
   const { userId, role } = useContext(AuthContext);
   const normalizedRole = (role || '').toLowerCase().trim();
   const isStudentViewOnly = normalizedRole === 'student';
-
   const isSubjectInstructor = normalizedRole === 'subject_instructor';
   const isAdmin = ['admin', 'organizer'].includes(normalizedRole);
   const canProceedChapters = isSubjectInstructor || isAdmin;
 
   const canAnnotate = useMemo(() => {
     const r = (role || '').toLowerCase().trim();
-    return r !== 'student' && [
-      'adviser', 'coadviser', 'co-adviser', 'subject_instructor',
-      'admin', 'organizer', 'panelist',
-    ].includes(r);
+    return r !== 'student' && ['adviser', 'coadviser', 'co-adviser', 'subject_instructor', 'admin', 'organizer', 'panelist'].includes(r);
   }, [role]);
-
   const effectiveReadOnly = isStudentViewOnly;
 
   const {
@@ -491,10 +395,11 @@ export default function ProposedTitle() {
   const [confirmModal, setConfirmModal] = useState({ isOpen: false, config: null, onConfirm: null, itemId: null, newStatus: null });
   const [isProcessing, setIsProcessing] = useState(false);
 
-  const [progressionModalItem, setProgressionModalItem] = useState(null);
-  const [isProceedingChapter, setIsProceedingChapter] = useState(false);
-
+  // ⭐ REMOVED: progressionModalItem, isProceedingChapter
   const [rowProceedingId, setRowProceedingId] = useState(null);
+
+  // Milestone drawer state
+  const [milestoneModalItem, setMilestoneModalItem] = useState(null);
 
   const [pdfBlobUrl, setPdfBlobUrl] = useState(null);
   const [pdfBlobLoading, setPdfBlobLoading] = useState(false);
@@ -518,40 +423,32 @@ export default function ProposedTitle() {
   const [isSavingPdf, setIsSavingPdf] = useState(false);
   const [isClearing, setIsClearing] = useState(false);
 
+  // Memoized callback for ChapterMilestonePanel (prevents fetch loop)
+  const handleMilestoneProgressChange = useCallback(() => {
+    if (!FetchProposedTitles) return;
+    FetchProposedTitles(contextCurrentPage, rowsPerPage, search, dateFrom, dateTo, statusFilter, groupIdFilter);
+  }, [FetchProposedTitles, contextCurrentPage, rowsPerPage, search, dateFrom, dateTo, statusFilter, groupIdFilter]);
+
   // ============================================================
-  // CUSTOM PROMPT MODAL STATE (replaces window.prompt)
+  // PROMPT MODAL
   // ============================================================
   const [promptModal, setPromptModal] = useState({
-    isOpen: false,
-    title: '',
-    message: '',
-    placeholder: '',
-    defaultValue: '',
-    requireDelete: false,
-    onConfirm: null,
-    onCancel: null,
+    isOpen: false, title: '', message: '', placeholder: '', defaultValue: '',
+    requireDelete: false, onConfirm: null, onCancel: null,
   });
-
   const openPrompt = useCallback((config) => {
     setPromptModal({
-      isOpen: true,
-      title: config.title || 'Input',
-      message: config.message || '',
-      placeholder: config.placeholder || '',
-      defaultValue: config.defaultValue || '',
-      requireDelete: config.requireDelete || false,
-      onConfirm: config.onConfirm || null,
-      onCancel: config.onCancel || null,
+      isOpen: true, title: config.title || 'Input', message: config.message || '',
+      placeholder: config.placeholder || '', defaultValue: config.defaultValue || '',
+      requireDelete: config.requireDelete || false, onConfirm: config.onConfirm || null, onCancel: config.onCancel || null,
     });
   }, []);
-
   const closePrompt = useCallback(() => {
     setPromptModal(prev => {
       if (prev.onCancel) prev.onCancel();
       return { isOpen: false, title: '', message: '', placeholder: '', defaultValue: '', requireDelete: false, onConfirm: null, onCancel: null };
     });
   }, []);
-
   const confirmPrompt = useCallback((value) => {
     setPromptModal(prev => {
       if (prev.onConfirm) prev.onConfirm(value);
@@ -560,41 +457,26 @@ export default function ProposedTitle() {
   }, []);
 
   // ============================================================
-  // CUSTOM SIMPLE CONFIRM MODAL STATE (replaces window.confirm)
+  // SIMPLE CONFIRM
   // ============================================================
   const [simpleConfirm, setSimpleConfirm] = useState({
-    isOpen: false,
-    title: '',
-    message: '',
-    confirmLabel: 'Confirm',
-    cancelLabel: 'Cancel',
-    color: 'blue',
-    icon: null,
-    onConfirm: null,
-    onCancel: null,
+    isOpen: false, title: '', message: '', confirmLabel: 'Confirm',
+    cancelLabel: 'Cancel', color: 'blue', icon: null, onConfirm: null, onCancel: null,
   });
-
   const openSimpleConfirm = useCallback((config) => {
     setSimpleConfirm({
-      isOpen: true,
-      title: config.title || 'Confirm',
-      message: config.message || '',
-      confirmLabel: config.confirmLabel || 'Confirm',
-      cancelLabel: config.cancelLabel || 'Cancel',
-      color: config.color || 'blue',
-      icon: config.icon || null,
-      onConfirm: config.onConfirm || null,
-      onCancel: config.onCancel || null,
+      isOpen: true, title: config.title || 'Confirm', message: config.message || '',
+      confirmLabel: config.confirmLabel || 'Confirm', cancelLabel: config.cancelLabel || 'Cancel',
+      color: config.color || 'blue', icon: config.icon || null,
+      onConfirm: config.onConfirm || null, onCancel: config.onCancel || null,
     });
   }, []);
-
   const closeSimpleConfirm = useCallback(() => {
     setSimpleConfirm(prev => {
       if (prev.onCancel) prev.onCancel();
       return { isOpen: false, title: '', message: '', confirmLabel: 'Confirm', cancelLabel: 'Cancel', color: 'blue', icon: null, onConfirm: null, onCancel: null };
     });
   }, []);
-
   const acceptSimpleConfirm = useCallback(() => {
     setSimpleConfirm(prev => {
       if (prev.onConfirm) prev.onConfirm();
@@ -628,10 +510,7 @@ export default function ProposedTitle() {
     cardRefs.current = {};
   }, []);
 
-  useEffect(() => {
-    if (activeTrackingId) resetAnnotationsForNewSubmission();
-  }, [activeTrackingId, resetAnnotationsForNewSubmission]);
-
+  useEffect(() => { if (activeTrackingId) resetAnnotationsForNewSubmission(); }, [activeTrackingId, resetAnnotationsForNewSubmission]);
   useEffect(() => { anchorRefs.current = {}; }, [annotationPageNum]);
 
   useEffect(() => {
@@ -642,8 +521,7 @@ export default function ProposedTitle() {
         setPdfBlobError(null);
         return;
       }
-      setPdfBlobLoading(true);
-      setPdfBlobError(null);
+      setPdfBlobLoading(true); setPdfBlobError(null);
       try {
         const url = await GetPdfBlobUrl(activeTrackingId);
         if (cancelled) { if (url) URL.revokeObjectURL(url); return; }
@@ -651,9 +529,7 @@ export default function ProposedTitle() {
         else setPdfBlobError('Failed to load thesis PDF. Backend returned no document.');
       } catch (err) {
         if (!cancelled) setPdfBlobError(err.message || 'Failed to load thesis PDF');
-      } finally {
-        if (!cancelled) setPdfBlobLoading(false);
-      }
+      } finally { if (!cancelled) setPdfBlobLoading(false); }
     };
     fetchPdf();
     return () => { cancelled = true; };
@@ -663,20 +539,14 @@ export default function ProposedTitle() {
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      if (localSearchTerm !== search) {
-        setSearch(localSearchTerm);
-        setContextCurrentPage(1);
-      }
+      if (localSearchTerm !== search) { setSearch(localSearchTerm); setContextCurrentPage(1); }
     }, 500);
     return () => clearTimeout(timer);
   }, [localSearchTerm, search, setSearch, setContextCurrentPage]);
 
   useEffect(() => {
     const backendStatus = localStatusFilter === 'All' ? '' : localStatusFilter;
-    if (backendStatus !== statusFilter) {
-      setStatusFilter(backendStatus);
-      setContextCurrentPage(1);
-    }
+    if (backendStatus !== statusFilter) { setStatusFilter(backendStatus); setContextCurrentPage(1); }
   }, [localStatusFilter, statusFilter, setStatusFilter, setContextCurrentPage]);
 
   const handleRowsPerPageChange = (e) => {
@@ -685,7 +555,6 @@ export default function ProposedTitle() {
     setContextCurrentPage(1);
     FetchProposedTitles(1, newLimit, search, dateFrom, dateTo, statusFilter, groupIdFilter);
   };
-
   const handlePageChange = (newPage) => {
     if (newPage >= 1 && newPage <= (totalPages || 1)) {
       setContextCurrentPage(newPage);
@@ -747,78 +616,21 @@ export default function ProposedTitle() {
   }, [userId]);
 
   // ============================================================
-  // CHAPTER PROGRESSION HANDLERS
+  // CHAPTER PROGRESSION (inline sequential only)
+  // ⭐ REMOVED: handleProceedChapter, handleRejectChapter (modal-only)
   // ============================================================
-  const handleProceedChapter = async (titleId, chapter, feedback = '') => {
-    if (!canProceedChapters) {
-      showNotification('❌ Only Subject Instructors can proceed chapters', true);
-      return;
-    }
-    setIsProceedingChapter(true);
-    try {
-      const result = await ProceedChapter(titleId, chapter, feedback);
-      if (result.success) {
-        const isFinalChapter = chapter === 'Full Manuscript';
-        showNotification(
-          isFinalChapter
-            ? `🎓 Full Manuscript proceeded! Defense button UNLOCKED!`
-            : ` ${chapter} proceeded! ${result.nextChapter ? `${result.nextChapter} unlocked.` : 'All chapters complete!'}`
-        );
-        await FetchProposedTitles(contextCurrentPage, rowsPerPage, search, dateFrom, dateTo, statusFilter, groupIdFilter);
-        setProgressionModalItem(null);
-      } else {
-        showNotification(`❌ Failed: ${result.error}`, true);
-      }
-    } finally {
-      setIsProceedingChapter(false);
-    }
-  };
-
-  const handleRejectChapter = async (titleId, chapter, feedback) => {
-    if (!canProceedChapters) {
-      showNotification('❌ Only Subject Instructors can reject chapters', true);
-      return;
-    }
-    if (!feedback?.trim()) {
-      showNotification('❌ Feedback is required to reject', true);
-      return;
-    }
-    setIsProceedingChapter(true);
-    try {
-      const result = await RejectChapter(titleId, chapter, feedback);
-      if (result.success) {
-        showNotification(` ${chapter} sent back for revision`);
-        await FetchProposedTitles(contextCurrentPage, rowsPerPage, search, dateFrom, dateTo, statusFilter, groupIdFilter);
-        setProgressionModalItem(null);
-      } else {
-        showNotification(`❌ Failed: ${result.error}`, true);
-      }
-    } finally {
-      setIsProceedingChapter(false);
-    }
-  };
-
   const handleSequentialProceed = async (item) => {
-    if (!canProceedChapters) {
-      showNotification('❌ Only Subject Instructors can proceed chapters', true);
-      return;
-    }
-
+    if (!canProceedChapters) { showNotification('❌ Only Subject Instructors can proceed chapters', true); return; }
     if (!(item.adviser === true && item.coAdviser === true)) {
-      showNotification(
-        '🔒 Cannot proceed chapter — mentors must approve the proposal first.',
-        true
-      );
-      return;
+      showNotification('🔒 Cannot proceed chapter — mentors must approve the proposal first.', true); return;
     }
-
     const nextChapter = getNextSequentialChapter(item);
-    if (!nextChapter) {
-      showNotification(' All chapters already proceeded!', false);
-      return;
-    }
-
+    if (!nextChapter) { showNotification(' All chapters already proceeded!', false); return; }
     const isFinal = nextChapter === 'Full Manuscript';
+
+    // ⭐ ChapterProceed API comes from context — grab it here so removing the
+    // top-level destructure above doesn't break this handler.
+    const { ProceedChapter } = useContext(ProposedTitleContext);
 
     openSimpleConfirm({
       title: isFinal ? '🎓 Proceed Full Manuscript?' : `Proceed ${nextChapter}?`,
@@ -834,24 +646,18 @@ export default function ProposedTitle() {
         try {
           const result = await ProceedChapter(item._id, nextChapter, '');
           if (result.success) {
-            showNotification(
-              isFinal
-                ? `🎓 Full Manuscript proceeded! Defense button UNLOCKED!`
-                : ` ${nextChapter} proceeded! ${result.nextChapter ? `${result.nextChapter} unlocked.` : 'All chapters complete!'}`
-            );
+            showNotification(isFinal
+              ? `🎓 Full Manuscript proceeded! Defense button UNLOCKED!`
+              : ` ${nextChapter} proceeded! ${result.nextChapter ? `${result.nextChapter} unlocked.` : 'All chapters complete!'}`);
             await FetchProposedTitles(contextCurrentPage, rowsPerPage, search, dateFrom, dateTo, statusFilter, groupIdFilter);
-          } else {
-            showNotification(`❌ Failed: ${result.error}`, true);
-          }
-        } finally {
-          setRowProceedingId(null);
-        }
+          } else { showNotification(`❌ Failed: ${result.error}`, true); }
+        } finally { setRowProceedingId(null); }
       },
     });
   };
 
   // ============================================================
-  // CONFIRM MODAL CONFIG
+  // CONFIRM CONFIG
   // ============================================================
   const buildConfirmConfig = (newStatus, item) => {
     switch (newStatus) {
@@ -872,8 +678,7 @@ export default function ProposedTitle() {
           message: 'Are you sure you want to APPROVE this thesis/capstone proposal as a mentor?',
           itemTitle: item?.title,
           warning: 'Once approved, you can view the thesis documents and your approval will count as mentor confirmation for the defense.',
-          confirmLabel: 'Yes, Approve Proposal',
-          color: 'emerald', icon: CheckCircle2,
+          confirmLabel: 'Yes, Approve Proposal', color: 'emerald', icon: CheckCircle2,
         };
       }
       case 'Revision': {
@@ -885,8 +690,7 @@ export default function ProposedTitle() {
             message: 'This proposal has already been approved by both mentors. Requesting revision now will send it BACK to the students for rework.',
             itemTitle: item?.title,
             warning: '⚠️ Both mentor approvals will be reset. After the student resubmits, you and the co-adviser must re-approve.',
-            confirmLabel: 'Yes, Request Revision',
-            color: 'purple', icon: RefreshCw,
+            confirmLabel: 'Yes, Request Revision', color: 'purple', icon: RefreshCw,
           };
         }
         if (wasApproved) {
@@ -895,8 +699,7 @@ export default function ProposedTitle() {
             message: 'This proposal was already approved by one mentor. Requesting revision will send it back to the student for rework.',
             itemTitle: item?.title,
             warning: '⚠️ The existing approval will be reset. The student must resubmit and both mentors must re-approve.',
-            confirmLabel: 'Yes, Request Revision',
-            color: 'purple', icon: RefreshCw,
+            confirmLabel: 'Yes, Request Revision', color: 'purple', icon: RefreshCw,
           };
         }
         return {
@@ -904,32 +707,22 @@ export default function ProposedTitle() {
           message: 'Are you sure you want to request a REVISION of this proposal?',
           itemTitle: item?.title,
           warning: 'The student researchers will be notified to revise their manuscript.',
-          confirmLabel: 'Yes, Request Revision',
-          color: 'purple', icon: RefreshCw,
+          confirmLabel: 'Yes, Request Revision', color: 'purple', icon: RefreshCw,
         };
       }
       case 'Rejected': return {
-        title: 'Reject Thesis Proposal',
-        message: 'Are you sure you want to REJECT this thesis/capstone proposal?',
-        itemTitle: item?.title,
-        warning: '⚠️ This action cannot be undone. Student researchers must resubmit.',
-        confirmLabel: 'Yes, Reject Proposal',
-        color: 'rose', icon: XCircle,
+        title: 'Reject Thesis Proposal', message: 'Are you sure you want to REJECT this thesis/capstone proposal?',
+        itemTitle: item?.title, warning: '⚠️ This action cannot be undone. Student researchers must resubmit.',
+        confirmLabel: 'Yes, Reject Proposal', color: 'rose', icon: XCircle,
       };
       case 'for_schedule': return {
-        title: 'Schedule Defense',
-        message: 'Are you sure you want to move this proposal to DEFENSE SCHEDULING?',
-        itemTitle: item?.title,
-        warning: ' All chapters proceeded. Panel will now review and schedule the defense.',
-        confirmLabel: 'Yes, Schedule Defense',
-        color: 'cyan', icon: CalendarDays,
+        title: 'Schedule Defense', message: 'Are you sure you want to move this proposal to DEFENSE SCHEDULING?',
+        itemTitle: item?.title, warning: ' All chapters proceeded. Panel will now review and schedule the defense.',
+        confirmLabel: 'Yes, Schedule Defense', color: 'cyan', icon: CalendarDays,
       };
       default: return {
-        title: 'Confirm Action',
-        message: `Set this proposal to "${newStatus}"?`,
-        itemTitle: item?.title,
-        confirmLabel: 'Confirm',
-        color: 'emerald', icon: CheckCircle2,
+        title: 'Confirm Action', message: `Set this proposal to "${newStatus}"?`,
+        itemTitle: item?.title, confirmLabel: 'Confirm', color: 'emerald', icon: CheckCircle2,
       };
     }
   };
@@ -946,10 +739,7 @@ export default function ProposedTitle() {
       if (newStatus === 'for_schedule') {
         if (!isFullyProceeded(item)) {
           const remaining = getRemainingChaptersForDefense(item);
-          showNotification(
-            `🔒 Cannot schedule defense yet. ${remaining} chapter${remaining !== 1 ? 's' : ''} still need Subject Instructor approval (including Full Manuscript).`,
-            true
-          );
+          showNotification(`🔒 Cannot schedule defense yet. ${remaining} chapter${remaining !== 1 ? 's' : ''} still need Subject Instructor approval (including Full Manuscript).`, true);
           return;
         }
         const canSchedule = normalizedRole === 'adviser' || userIsAdviser || (userIsPanelist && normalizedRole === 'panelist') || isPrivileged || isSubjectInstructor;
@@ -960,15 +750,9 @@ export default function ProposedTitle() {
           showNotification('❌ Not authorized', true); return;
         }
         if (newStatus !== 'Revision') {
-          if (userIsAdviser && item.adviser === true && !userIsPanelist && !item.isRevesion) {
-            showNotification('⚠️ You already approved this proposal', true); return;
-          }
-          if (userIsCoAdviser && item.coAdviser === true && !userIsPanelist && !item.isRevesion) {
-            showNotification('⚠️ You already approved this proposal', true); return;
-          }
-          if (userIsPanelist && item.panelist === true && !userIsAdviser) {
-            showNotification('⚠️ You already approved this proposal', true); return;
-          }
+          if (userIsAdviser && item.adviser === true && !userIsPanelist && !item.isRevesion) { showNotification('⚠️ You already approved this proposal', true); return; }
+          if (userIsCoAdviser && item.coAdviser === true && !userIsPanelist && !item.isRevesion) { showNotification('⚠️ You already approved this proposal', true); return; }
+          if (userIsPanelist && item.panelist === true && !userIsAdviser) { showNotification('⚠️ You already approved this proposal', true); return; }
         }
       }
       setConfirmModal({ isOpen: true, config: buildConfirmConfig(newStatus, item), onConfirm: () => executeStatusChange(id, newStatus), itemId: id, newStatus });
@@ -981,69 +765,43 @@ export default function ProposedTitle() {
       const itemBefore = currentRows.find(r => String(r._id) === String(id));
       const wasRevision = (itemBefore?.status || '').toLowerCase() === 'revision';
       const wasApproved = (itemBefore?.status || '').toLowerCase() === 'approved';
-
       const result = await UpdateProposedTitle(id, { status: newStatus });
       if (result.success) {
         let successMsg = '';
         if (newStatus === 'Approved') {
           const wasEverRevision = wasRevision || itemBefore?.isRevesion === true;
           successMsg = wasEverRevision ? ' Revision re-approved! You can now view the updated documents.' : ' Proposal approved! You can now view the documents.';
-        } else if (newStatus === 'for_schedule') {
-          successMsg = ' Proposal moved to Defense Scheduling!';
-        } else if (newStatus === 'Revision') {
-          successMsg = wasApproved ? ' Post-approval revision requested. Approvals reset — student notified.' : ' Revision requested. Student will be notified.';
-        } else if (newStatus === 'Rejected') {
-          successMsg = ' Proposal rejected.';
-        } else {
-          successMsg = ` Proposal ${newStatus} successfully!`;
-        }
+        } else if (newStatus === 'for_schedule') successMsg = ' Proposal moved to Defense Scheduling!';
+        else if (newStatus === 'Revision') successMsg = wasApproved ? ' Post-approval revision requested. Approvals reset — student notified.' : ' Revision requested. Student will be notified.';
+        else if (newStatus === 'Rejected') successMsg = ' Proposal rejected.';
+        else successMsg = ` Proposal ${newStatus} successfully!`;
         showNotification(successMsg);
         FetchProposedTitles(contextCurrentPage, rowsPerPage, search, dateFrom, dateTo, statusFilter, groupIdFilter);
-      } else {
-        showNotification(`❌ Failed: ${result.error || 'Unknown error'}`, true);
-      }
-    } catch (error) {
-      showNotification(`❌ Failed: ${error.message}`, true);
-    } finally {
+      } else { showNotification(`❌ Failed: ${result.error || 'Unknown error'}`, true); }
+    } catch (error) { showNotification(`❌ Failed: ${error.message}`, true); }
+    finally {
       setIsProcessing(false);
       setConfirmModal({ isOpen: false, config: null, onConfirm: null, itemId: null, newStatus: null });
     }
   };
 
-  const handleCancelConfirm = () => {
-    if (isProcessing) return;
-    setConfirmModal({ isOpen: false, config: null, onConfirm: null, itemId: null, newStatus: null });
-  };
-
+  const handleCancelConfirm = () => { if (isProcessing) return; setConfirmModal({ isOpen: false, config: null, onConfirm: null, itemId: null, newStatus: null }); };
   const handleConfirmModal = () => { if (confirmModal.onConfirm) confirmModal.onConfirm(); };
 
   const handleReadyForDefense = async (id) => {
     const allowedRoles = ['subject_instructor', 'admin', 'organizer'];
     if (!allowedRoles.includes(normalizedRole)) { showNotification('❌ Not authorized to mark defense readiness', true); return; }
-
     const itemCheck = currentRows.find(r => String(r._id) === String(id));
-
-    if (itemCheck && itemCheck.status !== 'for_schedule') {
-      showNotification('⚠️ Ready for Defense can only be set once the proposal is in Defense Scheduling', true);
-      return;
-    }
-
+    if (itemCheck && itemCheck.status !== 'for_schedule') { showNotification('⚠️ Ready for Defense can only be set once the proposal is in Defense Scheduling', true); return; }
     if (itemCheck && !isFullyProceeded(itemCheck)) {
       const remaining = getRemainingChaptersForDefense(itemCheck);
-      showNotification(
-        `🔒 Cannot mark Ready for Defense yet. ${remaining} chapter${remaining !== 1 ? 's' : ''} still need Subject Instructor approval (including Full Manuscript).`,
-        true
-      );
+      showNotification(`🔒 Cannot mark Ready for Defense yet. ${remaining} chapter${remaining !== 1 ? 's' : ''} still need Subject Instructor approval (including Full Manuscript).`, true);
       return;
     }
-
     openSimpleConfirm({
       title: 'Mark Ready for Defense',
       message: 'Mark this thesis/capstone as Ready for Defense?',
-      confirmLabel: 'Yes, Mark Ready',
-      cancelLabel: 'Cancel',
-      color: 'yellow',
-      icon: Shield,
+      confirmLabel: 'Yes, Mark Ready', cancelLabel: 'Cancel', color: 'yellow', icon: Shield,
       onConfirm: async () => {
         try {
           const item = currentRows.find(r => String(r._id) === String(id));
@@ -1067,8 +825,10 @@ export default function ProposedTitle() {
   const handleOpenModal = (item) => setModalItem(item);
   const handleCloseModal = () => setModalItem(null);
 
-  const handleOpenProgressionModal = (item) => setProgressionModalItem(item);
-  const handleCloseProgressionModal = () => setProgressionModalItem(null);
+  // ⭐ REMOVED: handleOpenProgressionModal / handleCloseProgressionModal
+
+  const handleOpenMilestoneModal = (item) => setMilestoneModalItem(item);
+  const handleCloseMilestoneModal = () => setMilestoneModalItem(null);
 
   const refreshComments = useCallback(async () => {
     if (!FetchCommentsByProposedTitle || !proposedTitleId) return;
@@ -1080,10 +840,8 @@ export default function ProposedTitle() {
     const finalTrackingId = trackingId || latestTracking?._id;
     if (!finalTrackingId) { showNotification('❌ No tracking ID available for this thesis', true); return; }
     setModalItem(null);
-
     try { if (ResetComments) ResetComments(); } catch (err) { console.warn(err); }
     resetAnnotationsForNewSubmission();
-
     try {
       setTrackingLoading(true);
       const result = await GetByTrackingID(finalTrackingId);
@@ -1099,9 +857,7 @@ export default function ProposedTitle() {
       setViewSubmission(item);
       setActiveTrackingId(finalTrackingId);
       setIsViewMode(true);
-    } finally {
-      setTrackingLoading(false);
-    }
+    } finally { setTrackingLoading(false); }
   };
 
   const handleBackToList = () => {
@@ -1119,17 +875,12 @@ export default function ProposedTitle() {
     if (!canAnnotate) { showNotification('⚠️ View-only — you cannot clear annotations.', true); return; }
     const annotations = pdfAnnotations[`page_${annotationPageNum}`] || [];
     if (annotations.length === 0) { showNotification('⚠️ No annotations on this page', true); return; }
-
     openPrompt({
       title: 'Clear Page Annotations',
       message: `Delete all ${annotations.length} annotation(s) on page ${annotationPageNum}? This cannot be undone.\n\nType DELETE to confirm.`,
-      placeholder: 'Type DELETE to confirm',
-      requireDelete: true,
+      placeholder: 'Type DELETE to confirm', requireDelete: true,
       onConfirm: async (typed) => {
-        if (typed.trim().toUpperCase() !== 'DELETE') {
-          showNotification('❌ Type DELETE exactly to confirm', true);
-          return;
-        }
+        if (typed.trim().toUpperCase() !== 'DELETE') { showNotification('❌ Type DELETE exactly to confirm', true); return; }
         try {
           setIsClearing(true);
           const res = await ClearPageAnnotations(proposedTitleId, annotationPageNum);
@@ -1137,11 +888,8 @@ export default function ProposedTitle() {
           setPdfAnnotations(prev => ({ ...prev, [`page_${annotationPageNum}`]: [] }));
           await refreshComments();
           showNotification(` Cleared ${res.deletedCount || annotations.length} annotation(s)`);
-        } catch (err) {
-          showNotification(`❌ Failed: ${err.message}`, true);
-        } finally {
-          setIsClearing(false);
-        }
+        } catch (err) { showNotification(`❌ Failed: ${err.message}`, true); }
+        finally { setIsClearing(false); }
       },
     });
   };
@@ -1149,7 +897,6 @@ export default function ProposedTitle() {
   const handleAddPageComment = async (pageNum) => {
     if (!canAnnotate) { showNotification('⚠️ View-only — you cannot add feedback.', true); return; }
     if (!proposedTitleId) { showNotification('❌ Missing proposedTitleId', true); return; }
-
     openPrompt({
       title: `Page ${pageNum} Feedback`,
       message: 'Describe the issue (e.g., "Wrong font", "Formatting issue").',
@@ -1164,9 +911,7 @@ export default function ProposedTitle() {
           });
           if (res?.success) await refreshComments();
           else if (res?.error) showNotification(`❌ ${res.error}`, true);
-        } catch (err) {
-          showNotification(`❌ Failed: ${err.message}`, true);
-        }
+        } catch (err) { showNotification(`❌ Failed: ${err.message}`, true); }
       },
     });
   };
@@ -1174,7 +919,6 @@ export default function ProposedTitle() {
   const handleAddGlobalComment = async () => {
     if (!canAnnotate) { showNotification('⚠️ View-only — you cannot add feedback.', true); return; }
     if (!proposedTitleId) { showNotification('❌ Missing proposedTitleId', true); return; }
-
     openPrompt({
       title: '🌐 All Pages Feedback',
       message: 'Applies to ALL pages — Describe the issue (e.g., "Wrong font used throughout").',
@@ -1189,9 +933,7 @@ export default function ProposedTitle() {
           });
           if (res?.success) await refreshComments();
           else if (res?.error) showNotification(`❌ ${res.error}`, true);
-        } catch (err) {
-          showNotification(`❌ Failed: ${err.message}`, true);
-        }
+        } catch (err) { showNotification(`❌ Failed: ${err.message}`, true); }
       },
     });
   };
@@ -1200,37 +942,23 @@ export default function ProposedTitle() {
     if (!canAnnotate) { showNotification('⚠️ View-only — you cannot clear annotations.', true); return; }
     const globals = pdfAnnotations[GLOBAL_KEY] || [];
     if (globals.length === 0) return;
-
     openPrompt({
       title: 'Clear All-Pages Feedback',
       message: `Delete all ${globals.length} "All Pages" feedback? This cannot be undone.\n\nType DELETE to confirm.`,
-      placeholder: 'Type DELETE to confirm',
-      requireDelete: true,
+      placeholder: 'Type DELETE to confirm', requireDelete: true,
       onConfirm: async (typed) => {
-        if (typed.trim().toUpperCase() !== 'DELETE') {
-          showNotification('❌ Type DELETE exactly to confirm', true);
-          return;
-        }
+        if (typed.trim().toUpperCase() !== 'DELETE') { showNotification('❌ Type DELETE exactly to confirm', true); return; }
         try {
           setIsClearing(true);
           for (const g of globals) {
             const backendId = g.backendId || (g.__fromBackend ? g.id : null);
-            if (backendId && DeleteComment) {
-              try { await DeleteComment(backendId); } catch (err) { console.warn(err); }
-            }
+            if (backendId && DeleteComment) { try { await DeleteComment(backendId); } catch (err) { console.warn(err); } }
           }
-          setPdfAnnotations(prev => {
-            const next = { ...prev };
-            delete next[GLOBAL_KEY];
-            return next;
-          });
+          setPdfAnnotations(prev => { const next = { ...prev }; delete next[GLOBAL_KEY]; return next; });
           await refreshComments();
           showNotification(' All global feedback removed');
-        } catch (err) {
-          showNotification(`❌ Failed: ${err.message}`, true);
-        } finally {
-          setIsClearing(false);
-        }
+        } catch (err) { showNotification(`❌ Failed: ${err.message}`, true); }
+        finally { setIsClearing(false); }
       },
     });
   };
@@ -1239,17 +967,12 @@ export default function ProposedTitle() {
     if (!canAnnotate || !target) return;
     const isBackend = target.__fromBackend === true || !!target.backendId;
     const backendId = target.backendId || (target.__fromBackend ? target.id : null);
-
     openPrompt({
       title: 'Delete Feedback',
       message: 'Are you sure you want to delete this feedback? This cannot be undone.\n\nType DELETE to confirm.',
-      placeholder: 'Type DELETE to confirm',
-      requireDelete: true,
+      placeholder: 'Type DELETE to confirm', requireDelete: true,
       onConfirm: async (typed) => {
-        if (typed.trim().toUpperCase() !== 'DELETE') {
-          showNotification('❌ Type DELETE exactly to confirm', true);
-          return;
-        }
+        if (typed.trim().toUpperCase() !== 'DELETE') { showNotification('❌ Type DELETE exactly to confirm', true); return; }
         try {
           if (isBackend && backendId && DeleteComment) {
             const res = await DeleteComment(backendId);
@@ -1262,36 +985,24 @@ export default function ProposedTitle() {
           });
           await refreshComments();
           showNotification(' Feedback deleted');
-        } catch (err) {
-          showNotification(`❌ Failed: ${err.message}`, true);
-        }
+        } catch (err) { showNotification(`❌ Failed: ${err.message}`, true); }
       },
     });
   };
 
   // ============================================================
-  // SAVE ANNOTATED PDF — ⭐ EXCLUDE PROCEEDINGS
+  // SAVE ANNOTATED PDF
   // ============================================================
   const handleSaveAnnotatedPdf = async () => {
     if (!pdfBlobUrl || !activeTrackingId) { showNotification('❌ No PDF to generate', true); return; }
-
-    const globals = (pdfAnnotations[GLOBAL_KEY] || [])
-      .filter(a => !isProceedings(a))
-      .map(a => ({ ...a, isGlobal: true }));
-
+    const globals = (pdfAnnotations[GLOBAL_KEY] || []).filter(a => !isProceedings(a)).map(a => ({ ...a, isGlobal: true }));
     const pageSpecific = Object.entries(pdfAnnotations)
       .filter(([key]) => key !== GLOBAL_KEY && key !== PROCEEDINGS_KEY)
       .flatMap(([key, list]) => {
         const pageNum = parseInt(key.replace('page_', ''), 10);
-        return (list || [])
-          .filter(a => !isProceedings(a))
-          .map(a => ({ ...a, pageNum }));
+        return (list || []).filter(a => !isProceedings(a)).map(a => ({ ...a, pageNum }));
       });
-
-    if (globals.length === 0 && pageSpecific.length === 0) {
-      showNotification('⚠️ No annotations to generate', true); return;
-    }
-
+    if (globals.length === 0 && pageSpecific.length === 0) { showNotification('⚠️ No annotations to generate', true); return; }
     setIsSavingPdf(true);
     try {
       const arrayBuffer = await fetch(pdfBlobUrl).then(r => r.arrayBuffer());
@@ -1299,29 +1010,20 @@ export default function ProposedTitle() {
       const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
       const fontBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
       const pages = pdfDoc.getPages();
-
       const totalAnn = [...globals, ...pageSpecific];
       const nums = {};
-      totalAnn
-        .slice()
-        .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt))
-        .forEach((a, i) => { nums[a.id] = i + 1; });
-
+      totalAnn.slice().sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt)).forEach((a, i) => { nums[a.id] = i + 1; });
       const drawNumberBadge = (page, cx, cy, num, colorRgb, size = 14) => {
         page.drawCircle({ x: cx, y: cy, size: size / 2, color: colorRgb, borderColor: rgb(1, 1, 1), borderWidth: 1.5 });
         const numStr = String(num);
         const textWidth = fontBold.widthOfTextAtSize(numStr, size * 0.55);
         page.drawText(numStr, { x: cx - textWidth / 2, y: cy - size * 0.2, size: size * 0.55, font: fontBold, color: rgb(1, 1, 1) });
       };
-
       const drawRectangleOnPage = (page, a, pw, ph, colorRgb) => {
-        const x = a.x * pw;
-        const w = a.w * pw;
-        const h = a.h * ph;
+        const x = a.x * pw; const w = a.w * pw; const h = a.h * ph;
         const y = ph - (a.y * ph) - h;
         page.drawRectangle({ x, y, width: w, height: h, color: colorRgb, opacity: 0.25, borderColor: colorRgb, borderWidth: 1.5 });
       };
-
       for (const g of globals) {
         const { r, g: gCol, b } = hexToRgb(g.color);
         for (let i = 0; i < pages.length; i++) {
@@ -1332,7 +1034,6 @@ export default function ProposedTitle() {
           page.drawText('ALL PAGES', { x: pw - 74, y: ph - 38, size: 6.5, font: fontBold, color: rgb(r, gCol, b) });
         }
       }
-
       const sideByPage = {};
       for (const a of pageSpecific) {
         if ((a.type === 'highlight' || a.type === 'comment') && a.text) {
@@ -1341,25 +1042,20 @@ export default function ProposedTitle() {
         }
       }
       Object.values(sideByPage).forEach(list => list.sort((x, y) => x.y - y.y));
-
       for (const a of pageSpecific) {
         const page = pages[a.pageNum - 1];
         if (!page) continue;
         const { width: pw, height: ph } = page.getSize();
         const { r, g, b } = hexToRgb(a.color);
-
         if (a.type === 'highlight') {
           drawRectangleOnPage(page, a, pw, ph, rgb(r, g, b));
-          const x = a.x * pw;
-          const h = a.h * ph;
+          const x = a.x * pw; const h = a.h * ph;
           const y = ph - (a.y * ph) - h;
           drawNumberBadge(page, x - 6, y + h + 6, nums[a.id], rgb(r, g, b));
         }
-
         if (a.type === 'region') {
           drawRectangleOnPage(page, a, pw, ph, rgb(r, g, b));
-          const x = a.x * pw;
-          const h = a.h * ph;
+          const x = a.x * pw; const h = a.h * ph;
           const y = ph - (a.y * ph) - h;
           drawNumberBadge(page, x - 6, y + h + 6, nums[a.id], rgb(r, g, b));
           if (a.text) {
@@ -1372,13 +1068,9 @@ export default function ProposedTitle() {
             if (by + boxH > ph - 6) by = y - boxH - 4;
             page.drawRectangle({ x: bx, y: by, width: maxW, height: boxH, color: rgb(1, 1, 1), borderColor: rgb(r, g, b), borderWidth: 0.8 });
             let cy = by + boxH - pad - fontSize;
-            for (const line of lines) {
-              page.drawText(line, { x: bx + pad, y: cy, size: fontSize, font, color: rgb(0.15, 0.15, 0.2) });
-              cy -= lineH;
-            }
+            for (const line of lines) { page.drawText(line, { x: bx + pad, y: cy, size: fontSize, font, color: rgb(0.15, 0.15, 0.2) }); cy -= lineH; }
           }
         }
-
         if (a.type === 'page') {
           const bannerH = Math.min(120, 40 + (a.text || '').split('\n').length * 12);
           const bannerY = ph - bannerH - 8;
@@ -1388,12 +1080,8 @@ export default function ProposedTitle() {
           page.drawText(`Page ${a.pageNum} - Mentor Feedback`, { x: 20, y: bannerY + bannerH - 16, size: 10, font: fontBold, color: rgb(r, g, b) });
           const bodyLines = wrapTextForPdf(a.text || '', font, 9, pw - 40);
           let cy = bannerY + bannerH - 32;
-          for (const line of bodyLines.slice(0, 6)) {
-            page.drawText(line, { x: 20, y: cy, size: 9, font, color: rgb(0.15, 0.15, 0.2) });
-            cy -= 11;
-          }
+          for (const line of bodyLines.slice(0, 6)) { page.drawText(line, { x: 20, y: cy, size: 9, font, color: rgb(0.15, 0.15, 0.2) }); cy -= 11; }
         }
-
         if (a.type === 'margin') {
           const boxW = 160, pad = 6, fontSize = 8, lineH = 10;
           const lines = wrapTextForPdf(a.text || '', font, fontSize, boxW - pad * 2);
@@ -1406,12 +1094,8 @@ export default function ProposedTitle() {
           drawNumberBadge(page, bx + 10, by + boxH - 7, nums[a.id], rgb(1, 1, 1), 12);
           page.drawText('MARGIN NOTE', { x: bx + pad + 14, y: by + boxH - 11, size: 7.5, font: fontBold, color: rgb(1, 1, 1) });
           let cy = by + boxH - 14 - pad - fontSize;
-          for (const line of lines) {
-            page.drawText(line, { x: bx + pad, y: cy, size: fontSize, font, color: rgb(0.15, 0.15, 0.2) });
-            cy -= lineH;
-          }
+          for (const line of lines) { page.drawText(line, { x: bx + pad, y: cy, size: fontSize, font, color: rgb(0.15, 0.15, 0.2) }); cy -= lineH; }
         }
-
         if (a.type === 'comment') {
           const pinSize = 14;
           const x = a.x * pw;
@@ -1421,7 +1105,6 @@ export default function ProposedTitle() {
           drawNumberBadge(page, x + pinSize, y + pinSize / 2, nums[a.id], rgb(r, g, b), 12);
         }
       }
-
       for (const [pageNumStr, list] of Object.entries(sideByPage)) {
         const pageNum = parseInt(pageNumStr, 10);
         const page = pages[pageNum - 1];
@@ -1437,26 +1120,20 @@ export default function ProposedTitle() {
           const boxH = pad * 2 + 14 + lines.length * lineH;
           const anchorX = a.type === 'highlight' ? (a.x + a.w) * pw : a.x * pw;
           const anchorY = a.type === 'highlight' ? ph - (a.y + a.h / 2) * ph : ph - a.y * ph;
-
           let boxTop = anchorY + boxH / 2;
           if (boxTop > lastBoxBottom - 6) boxTop = lastBoxBottom - 6;
           if (boxTop - boxH < 10) boxTop = boxH + 10;
           const boxY = boxTop - boxH;
-
           page.drawRectangle({ x: boxX, y: boxY, width: boxW, height: boxH, color: rgb(1, 1, 1), opacity: 0.55, borderColor: rgb(r, g, b), borderWidth: 0.8 });
           page.drawRectangle({ x: boxX, y: boxY, width: 3, height: boxH, color: rgb(r, g, b) });
           drawNumberBadge(page, boxX + 8, boxY + boxH - 8, nums[a.id], rgb(r, g, b), 11);
           page.drawText(a.type === 'highlight' ? 'HIGHLIGHT' : 'COMMENT', { x: boxX + 16, y: boxY + boxH - 10, size: 6.5, font: fontBold, color: rgb(r, g, b) });
           let cy = boxY + boxH - 14 - pad;
-          for (const line of lines) {
-            page.drawText(line, { x: boxX + pad, y: cy, size: fontSize, font, color: rgb(0.1, 0.1, 0.15) });
-            cy -= lineH;
-          }
+          for (const line of lines) { page.drawText(line, { x: boxX + pad, y: cy, size: fontSize, font, color: rgb(0.1, 0.1, 0.15) }); cy -= lineH; }
           page.drawLine({ start: { x: anchorX, y: anchorY }, end: { x: boxX, y: boxY + boxH / 2 }, color: rgb(r, g, b), thickness: 0.7, opacity: 0.6, dashArray: [3, 2] });
           lastBoxBottom = boxY;
         }
       }
-
       const newPdfBytes = await pdfDoc.save();
       const newBlob = new Blob([newPdfBytes], { type: 'application/pdf' });
       const downloadUrl = URL.createObjectURL(newBlob);
@@ -1468,7 +1145,6 @@ export default function ProposedTitle() {
       downloadLink.click();
       document.body.removeChild(downloadLink);
       setTimeout(() => URL.revokeObjectURL(downloadUrl), 1500);
-
       if (canAnnotate) {
         const formData = new FormData();
         formData.append('annotatedPdf', newBlob, `thesis-annotated-${activeTrackingId}.pdf`);
@@ -1481,18 +1157,13 @@ export default function ProposedTitle() {
             const freshUrl = await GetPdfBlobUrl(activeTrackingId);
             if (freshUrl) setPdfBlobUrl(prev => { if (prev) URL.revokeObjectURL(prev); return freshUrl; });
           }
-        } catch (uploadErr) {
-          console.warn('⚠️ Server upload failed (download still succeeded):', uploadErr);
-        }
+        } catch (uploadErr) { console.warn('⚠️ Server upload failed (download still succeeded):', uploadErr); }
       }
-
       showNotification(canAnnotate ? ' PDF generated with all annotations & downloaded!' : ' Annotated feedback PDF downloaded!');
     } catch (err) {
       console.error('❌ Generate annotated PDF error:', err);
       showNotification(`❌ Generate failed: ${err.message}`, true);
-    } finally {
-      setIsSavingPdf(false);
-    }
+    } finally { setIsSavingPdf(false); }
   };
 
   // ============================================================
@@ -1511,11 +1182,9 @@ export default function ProposedTitle() {
   const getAvailableActions = (item) => {
     const { status, adviser, coAdviser } = item;
     const fullyProceeded = isFullyProceeded(item);
-
     if (status === 'Done') {
       return { showApprove: false, showReject: false, showRevision: false, showReadyForDefense: false, showForSchedule: false, isFullyApproved: false, isReadyForDefense: false, isForSchedule: false, isDone: true, canAct: false, alreadyApproved: false, fullyProceeded };
     }
-
     const userIsAdviser = isUserAdviser(item);
     const userIsCoAdviser = isUserCoAdviser(item);
     const userIsPanelist = isUserPanelist(item);
@@ -1527,9 +1196,7 @@ export default function ProposedTitle() {
     const isRejected = status === 'Rejected';
     const isRevisionStatus = (status || '').toLowerCase() === 'revision';
     const canMarkReadyForDefense = ['subject_instructor', 'admin', 'organizer'].includes(normalizedRole);
-
     const isRevisedAndApproved = item.isRevesion === true && isApprovedStatus;
-
     if (isRevisedAndApproved) {
       if (normalizedRole === 'panelist' && userIsPanelist && !userIsAdviser && !userIsCoAdviser) {
         const alreadyApprovedPanelist = item.panelist === true;
@@ -1538,25 +1205,20 @@ export default function ProposedTitle() {
         }
         return { showApprove: true, showReject: true, showRevision: false, showReadyForDefense: false, showForSchedule: false, isFullyApproved: bothApproved, isReadyForDefense: false, isForSchedule: false, canAct: true, alreadyApproved: false, isRevision: true, fullyProceeded };
       }
-
       const adviserStillNeedsAction = userIsAdviser && adviser !== true;
       const coAdviserStillNeedsAction = userIsCoAdviser && coAdviser !== true;
-
       if (adviserStillNeedsAction || coAdviserStillNeedsAction) {
         return { showApprove: true, showReject: true, showRevision: false, showReadyForDefense: false, showForSchedule: false, isFullyApproved: bothApproved, isReadyForDefense: false, isForSchedule: false, canAct: true, alreadyApproved: false, isRevision: true, fullyProceeded };
       }
-
       const isPrivileged = ['admin', 'organizer'].includes(normalizedRole);
       return {
         showApprove: false, showReject: false, showRevision: false,
         showReadyForDefense: canMarkReadyForDefense && isForSchedule && !isReady && fullyProceeded,
         showForSchedule: (normalizedRole === 'adviser' || userIsAdviser) && !isForSchedule && fullyProceeded,
         isFullyApproved: bothApproved, isReadyForDefense: isReady, isForSchedule,
-        canAct: canMarkReadyForDefense || isPrivileged, alreadyApproved: false, isRevision: true,
-        fullyProceeded,
+        canAct: canMarkReadyForDefense || isPrivileged, alreadyApproved: false, isRevision: true, fullyProceeded,
       };
     }
-
     if (normalizedRole === 'panelist' && !userIsAdviser && !userIsCoAdviser) {
       const alreadyApproved = item.panelist === true;
       const isDoneLocal = isReady || isForSchedule || isRejected || fullyApproved;
@@ -1568,37 +1230,25 @@ export default function ProposedTitle() {
       }
       return { showApprove: true, showReject: true, showRevision: true, showReadyForDefense: false, showForSchedule: false, isFullyApproved: false, isReadyForDefense: false, isForSchedule: false, canAct: true, alreadyApproved: false, fullyProceeded };
     }
-
     if (normalizedRole === 'student') return { showApprove: false, showReject: false, showRevision: false, showReadyForDefense: false, showForSchedule: false, isFullyApproved: fullyApproved, isReadyForDefense: isReady, isForSchedule, canAct: false, alreadyApproved: false, fullyProceeded };
-
     if (normalizedRole === 'subject_instructor') {
       const canShowReady = canMarkReadyForDefense && isForSchedule && !isReady && fullyProceeded;
       return {
-        showApprove: false,
-        showReject: false,
-        showRevision: false,
-        showReadyForDefense: canShowReady,
-        showForSchedule: false,
-        isFullyApproved: fullyApproved,
-        isReadyForDefense: isReady,
-        isForSchedule,
-        canAct: canShowReady,
-        alreadyApproved: false,
-        fullyProceeded,
+        showApprove: false, showReject: false, showRevision: false,
+        showReadyForDefense: canShowReady, showForSchedule: false,
+        isFullyApproved: fullyApproved, isReadyForDefense: isReady, isForSchedule,
+        canAct: canShowReady, alreadyApproved: false, fullyProceeded,
       };
     }
-
     if (isReady) return { showApprove: false, showReject: false, showRevision: false, showReadyForDefense: false, showForSchedule: false, isFullyApproved: true, isReadyForDefense: true, isForSchedule: false, canAct: false, alreadyApproved: false, fullyProceeded };
     if (isForSchedule) return { showApprove: false, showReject: false, showRevision: false, showReadyForDefense: canMarkReadyForDefense && fullyProceeded, showForSchedule: false, isFullyApproved: true, isReadyForDefense: false, isForSchedule: true, canAct: canMarkReadyForDefense && fullyProceeded, alreadyApproved: false, fullyProceeded };
     if (isRejected) return { showApprove: false, showReject: false, showRevision: false, showReadyForDefense: false, showForSchedule: false, isFullyApproved: false, isReadyForDefense: false, isForSchedule: false, canAct: false, alreadyApproved: false, fullyProceeded };
-
     if (isRevisionStatus) {
       if (!userIsAdviser && !userIsCoAdviser && !userIsPanelist && !['admin', 'organizer'].includes(normalizedRole)) {
         return { showApprove: false, showReject: false, showRevision: false, showReadyForDefense: false, showForSchedule: false, isFullyApproved: false, isReadyForDefense: false, isForSchedule: false, canAct: false, alreadyApproved: false, isRevision: true, fullyProceeded };
       }
       return { showApprove: true, showReject: true, showRevision: false, showReadyForDefense: false, showForSchedule: false, isFullyApproved: false, isReadyForDefense: false, isForSchedule: false, canAct: true, alreadyApproved: false, isRevision: true, fullyProceeded };
     }
-
     if (bothApproved) {
       const canActNow = canMarkReadyForDefense || normalizedRole === 'adviser' || userIsAdviser || userIsPanelist;
       return {
@@ -1606,21 +1256,16 @@ export default function ProposedTitle() {
         showReadyForDefense: canMarkReadyForDefense && isForSchedule && !isReady && fullyProceeded,
         showForSchedule: (normalizedRole === 'adviser' || userIsAdviser) && !isForSchedule && !isReady && fullyProceeded,
         isFullyApproved: true, isReadyForDefense: isReady, isForSchedule,
-        canAct: canActNow, alreadyApproved: false,
-        fullyProceeded,
+        canAct: canActNow, alreadyApproved: false, fullyProceeded,
       };
     }
-
     if (fullyApproved) return {
-      showApprove: false, showReject: true, showRevision: true,
-      showReadyForDefense: false,
+      showApprove: false, showReject: true, showRevision: true, showReadyForDefense: false,
       showForSchedule: (normalizedRole === 'adviser' || userIsAdviser) && fullyProceeded,
       isFullyApproved: true, isReadyForDefense: false, isForSchedule: false,
       canAct: canMarkReadyForDefense || normalizedRole === 'adviser' || userIsAdviser,
-      alreadyApproved: false,
-      fullyProceeded,
+      alreadyApproved: false, fullyProceeded,
     };
-
     if (userIsAdviser) {
       if (adviser === true) return { showApprove: false, showReject: true, showRevision: true, showReadyForDefense: false, showForSchedule: false, isFullyApproved: false, isReadyForDefense: false, isForSchedule: false, canAct: true, alreadyApproved: true, fullyProceeded };
       return { showApprove: true, showReject: true, showRevision: true, showReadyForDefense: false, showForSchedule: false, isFullyApproved: false, isReadyForDefense: false, isForSchedule: false, canAct: true, alreadyApproved: false, fullyProceeded };
@@ -1634,11 +1279,9 @@ export default function ProposedTitle() {
       showApprove: status !== 'Approved' && status !== 'Rejected' && status !== 'Revision' && status !== 'Ready for Defense' && status !== 'for_schedule',
       showReject: status !== 'Rejected' && status !== 'Approved' && status !== 'Ready for Defense' && status !== 'for_schedule',
       showRevision: status !== 'Revision' && status !== 'Approved' && status !== 'Ready for Defense' && status !== 'for_schedule',
-      showReadyForDefense: false,
-      showForSchedule: false, isFullyApproved: false, isReadyForDefense: false, isForSchedule: false,
+      showReadyForDefense: false, showForSchedule: false, isFullyApproved: false, isReadyForDefense: false, isForSchedule: false,
       canAct: status !== 'Ready for Defense' && status !== 'Rejected' && status !== 'for_schedule',
-      alreadyApproved: false,
-      fullyProceeded,
+      alreadyApproved: false, fullyProceeded,
     };
   };
 
@@ -1650,14 +1293,8 @@ export default function ProposedTitle() {
   if (isViewMode && viewSubmission) {
     const handleContextAction = (action) => {
       if (!textMenu) return;
-      if (action === 'copy') {
-        navigator.clipboard.writeText(textMenu.selectedText);
-        setTextMenu(null); return;
-      }
-      if (!canAnnotate) {
-        showNotification('⚠️ View-only — you cannot add annotations.', true);
-        setTextMenu(null); return;
-      }
+      if (action === 'copy') { navigator.clipboard.writeText(textMenu.selectedText); setTextMenu(null); return; }
+      if (!canAnnotate) { showNotification('⚠️ View-only — you cannot add annotations.', true); setTextMenu(null); return; }
       if (action === 'highlight') {
         if (textMenu.selectionRect) {
           const r = textMenu.selectionRect;
@@ -1665,8 +1302,7 @@ export default function ProposedTitle() {
         } else {
           setExternalComment({ type: 'highlight', x: textMenu.nx, y: textMenu.ny, w: 0.15, h: 0.03, selectedText: textMenu.selectedText || '' });
         }
-        window.getSelection()?.removeAllRanges();
-        setTextMenu(null); return;
+        window.getSelection()?.removeAllRanges(); setTextMenu(null); return;
       }
       if (action === 'comment') {
         setExternalComment({
@@ -1674,8 +1310,7 @@ export default function ProposedTitle() {
           y: textMenu.selectionRect ? textMenu.selectionRect.y : textMenu.ny,
           selectedText: textMenu.selectedText || '', type: 'comment',
         });
-        window.getSelection()?.removeAllRanges();
-        setTextMenu(null); return;
+        window.getSelection()?.removeAllRanges(); setTextMenu(null); return;
       }
       if (action === 'margin') {
         setExternalComment({
@@ -1683,102 +1318,54 @@ export default function ProposedTitle() {
           y: textMenu.selectionRect ? textMenu.selectionRect.y : textMenu.ny,
           selectedText: textMenu.selectedText || '', type: 'margin',
         });
-        window.getSelection()?.removeAllRanges();
-        setTextMenu(null);
+        window.getSelection()?.removeAllRanges(); setTextMenu(null);
       }
     };
-
     const totalAnnotationCount =
       (pdfAnnotations[GLOBAL_KEY] || []).filter(a => !isProceedings(a)).length +
       Object.entries(pdfAnnotations)
         .filter(([k]) => k !== GLOBAL_KEY && k !== PROCEEDINGS_KEY)
         .reduce((s, [, l]) => s + (l || []).filter(a => !isProceedings(a)).length, 0);
-
     return (
       <>
         <PdfViewer
-          viewSubmission={viewSubmission}
-          activeTrackingId={activeTrackingId}
-          proposedTitleId={proposedTitleId}
-          pdfBlobUrl={pdfBlobUrl}
-          pdfBlobLoading={pdfBlobLoading}
-          pdfBlobError={pdfBlobError}
-          pdfAnnotations={pdfAnnotations}
-          setPdfAnnotations={setPdfAnnotations}
-          annotationTool={annotationTool}
-          setAnnotationTool={setAnnotationTool}
-          annotationColor={annotationColor}
-          setAnnotationColor={setAnnotationColor}
-          annotationPageNum={annotationPageNum}
-          setAnnotationPageNum={setAnnotationPageNum}
-          pdfNumPages={pdfNumPages}
-          setPdfNumPages={setPdfNumPages}
-          pdfScale={pdfScale}
-          setPdfScale={setPdfScale}
-          pdfPageSize={pdfPageSize}
-          setPdfPageSize={setPdfPageSize}
-          textMenu={textMenu}
-          setTextMenu={setTextMenu}
-          externalComment={externalComment}
-          setExternalComment={setExternalComment}
-          hoveredAnnotationId={hoveredAnnotationId}
-          setHoveredAnnotationId={setHoveredAnnotationId}
-          canAnnotate={canAnnotate}
-          effectiveReadOnly={effectiveReadOnly}
-          splitContainerRef={splitContainerRef}
-          anchorRefs={anchorRefs}
-          cardRefs={cardRefs}
-          isSavingPdf={isSavingPdf}
-          totalAnnotationCount={totalAnnotationCount}
-          onBack={handleBackToList}
-          onSavePdf={handleSaveAnnotatedPdf}
+          viewSubmission={viewSubmission} activeTrackingId={activeTrackingId} proposedTitleId={proposedTitleId}
+          pdfBlobUrl={pdfBlobUrl} pdfBlobLoading={pdfBlobLoading} pdfBlobError={pdfBlobError}
+          pdfAnnotations={pdfAnnotations} setPdfAnnotations={setPdfAnnotations}
+          annotationTool={annotationTool} setAnnotationTool={setAnnotationTool}
+          annotationColor={annotationColor} setAnnotationColor={setAnnotationColor}
+          annotationPageNum={annotationPageNum} setAnnotationPageNum={setAnnotationPageNum}
+          pdfNumPages={pdfNumPages} setPdfNumPages={setPdfNumPages}
+          pdfScale={pdfScale} setPdfScale={setPdfScale}
+          pdfPageSize={pdfPageSize} setPdfPageSize={setPdfPageSize}
+          textMenu={textMenu} setTextMenu={setTextMenu}
+          externalComment={externalComment} setExternalComment={setExternalComment}
+          hoveredAnnotationId={hoveredAnnotationId} setHoveredAnnotationId={setHoveredAnnotationId}
+          canAnnotate={canAnnotate} effectiveReadOnly={effectiveReadOnly}
+          splitContainerRef={splitContainerRef} anchorRefs={anchorRefs} cardRefs={cardRefs}
+          isSavingPdf={isSavingPdf} totalAnnotationCount={totalAnnotationCount}
+          onBack={handleBackToList} onSavePdf={handleSaveAnnotatedPdf}
           onRetryFetch={() => {
-            setPdfBlobError(null);
-            setPdfBlobLoading(true);
+            setPdfBlobError(null); setPdfBlobLoading(true);
             GetPdfBlobUrl(activeTrackingId).then(url => {
               if (url) setPdfBlobUrl(url);
               else setPdfBlobError('Failed to load PDF');
               setPdfBlobLoading(false);
             });
           }}
-          onAddPageComment={handleAddPageComment}
-          onAddGlobalComment={handleAddGlobalComment}
-          onClearPage={handleClearPageViaContext}
-          onClearGlobalAnnotations={handleClearGlobalAnnotations}
-          onEraseFromSidebar={handleEraseFromSidebar}
-          onContextAction={handleContextAction}
-          refreshComments={refreshComments}
-          showNotification={showNotification}
+          onAddPageComment={handleAddPageComment} onAddGlobalComment={handleAddGlobalComment}
+          onClearPage={handleClearPageViaContext} onClearGlobalAnnotations={handleClearGlobalAnnotations}
+          onEraseFromSidebar={handleEraseFromSidebar} onContextAction={handleContextAction}
+          refreshComments={refreshComments} showNotification={showNotification}
         />
-
-        <PromptModal
-          isOpen={promptModal.isOpen}
-          title={promptModal.title}
-          message={promptModal.message}
-          placeholder={promptModal.placeholder}
-          defaultValue={promptModal.defaultValue}
-          requireDelete={promptModal.requireDelete}
-          onConfirm={confirmPrompt}
-          onCancel={closePrompt}
-        />
-
-        <SimpleConfirmModal
-          isOpen={simpleConfirm.isOpen}
-          title={simpleConfirm.title}
-          message={simpleConfirm.message}
-          confirmLabel={simpleConfirm.confirmLabel}
-          cancelLabel={simpleConfirm.cancelLabel}
-          color={simpleConfirm.color}
-          icon={simpleConfirm.icon}
-          onConfirm={acceptSimpleConfirm}
-          onCancel={closeSimpleConfirm}
-        />
+        <PromptModal isOpen={promptModal.isOpen} title={promptModal.title} message={promptModal.message} placeholder={promptModal.placeholder} defaultValue={promptModal.defaultValue} requireDelete={promptModal.requireDelete} onConfirm={confirmPrompt} onCancel={closePrompt} />
+        <SimpleConfirmModal isOpen={simpleConfirm.isOpen} title={simpleConfirm.title} message={simpleConfirm.message} confirmLabel={simpleConfirm.confirmLabel} cancelLabel={simpleConfirm.cancelLabel} color={simpleConfirm.color} icon={simpleConfirm.icon} onConfirm={acceptSimpleConfirm} onCancel={closeSimpleConfirm} />
       </>
     );
   }
 
   // ============================================================
-  // RENDER — TABLE VIEW (⭐ BLUE / YELLOW THEME)
+  // RENDER — TABLE VIEW
   // ============================================================
   return (
     <div className="min-h-screen bg-gradient-to-b from-blue-100 via-blue-50 to-sky-50 p-4 sm:p-8 font-sans">
@@ -1791,54 +1378,30 @@ export default function ProposedTitle() {
         )}
 
         <ConfirmModal isOpen={confirmModal.isOpen} config={confirmModal.config} onConfirm={handleConfirmModal} onCancel={handleCancelConfirm} isLoading={isProcessing} />
+        <PromptModal isOpen={promptModal.isOpen} title={promptModal.title} message={promptModal.message} placeholder={promptModal.placeholder} defaultValue={promptModal.defaultValue} requireDelete={promptModal.requireDelete} onConfirm={confirmPrompt} onCancel={closePrompt} />
+        <SimpleConfirmModal isOpen={simpleConfirm.isOpen} title={simpleConfirm.title} message={simpleConfirm.message} confirmLabel={simpleConfirm.confirmLabel} cancelLabel={simpleConfirm.cancelLabel} color={simpleConfirm.color} icon={simpleConfirm.icon} onConfirm={acceptSimpleConfirm} onCancel={closeSimpleConfirm} />
 
-        <PromptModal
-          isOpen={promptModal.isOpen}
-          title={promptModal.title}
-          message={promptModal.message}
-          placeholder={promptModal.placeholder}
-          defaultValue={promptModal.defaultValue}
-          requireDelete={promptModal.requireDelete}
-          onConfirm={confirmPrompt}
-          onCancel={closePrompt}
-        />
+        {/* ⭐ REMOVED: Chapter Progression Modal block */}
 
-        <SimpleConfirmModal
-          isOpen={simpleConfirm.isOpen}
-          title={simpleConfirm.title}
-          message={simpleConfirm.message}
-          confirmLabel={simpleConfirm.confirmLabel}
-          cancelLabel={simpleConfirm.cancelLabel}
-          color={simpleConfirm.color}
-          icon={simpleConfirm.icon}
-          onConfirm={acceptSimpleConfirm}
-          onCancel={closeSimpleConfirm}
-        />
-
-        {progressionModalItem && (
-          <div className="fixed inset-0 z-[150] flex items-center justify-center p-4">
-            <div className="absolute inset-0 bg-blue-950/60 backdrop-blur-sm" onClick={isProceedingChapter ? undefined : handleCloseProgressionModal} />
-            <div className="relative bg-white rounded-2xl shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto border border-blue-200">
+        {/* Chapter Milestone Modal */}
+        {milestoneModalItem && (
+          <div className="fixed inset-0 z-[160] flex items-center justify-center p-4">
+            <div className="absolute inset-0 bg-blue-950/60 backdrop-blur-sm" onClick={handleCloseMilestoneModal} />
+            <div className="relative bg-white rounded-2xl shadow-xl max-w-3xl w-full max-h-[90vh] overflow-y-auto border border-blue-200">
               <div className="sticky top-0 bg-blue-900 border-b-4 border-yellow-400 px-6 py-4 flex items-center justify-between z-10">
-                <div>
+                <div className="min-w-0">
                   <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                    <Award className="w-5 h-5 text-yellow-300" />
-                    Chapter Progression
+                    <ListChecks className="w-5 h-5 text-yellow-300" />
+                    Chapter Milestones
                   </h3>
-                  <p className="text-xs text-blue-200 mt-0.5 line-clamp-1">
-                    {progressionModalItem.title}
-                  </p>
+                  <p className="text-xs text-blue-200 mt-0.5 line-clamp-1">{milestoneModalItem.title}</p>
                 </div>
-                <button onClick={handleCloseProgressionModal} disabled={isProceedingChapter} className="p-1 rounded hover:bg-blue-800 disabled:opacity-50 text-blue-100">
-                  <XCircle className="w-5 h-5" />
-                </button>
+                <button onClick={handleCloseMilestoneModal} className="p-1 rounded hover:bg-blue-800 text-blue-100"><XCircle className="w-5 h-5" /></button>
               </div>
-              <div className="p-6">
-                <ChapterProgressionPanel
-                  item={progressionModalItem}
-                  onProceed={handleProceedChapter}
-                  onReject={handleRejectChapter}
-                  isProcessing={isProceedingChapter}
+              <div className="p-4">
+                <ChapterMilestonePanel
+                  proposedTitle={milestoneModalItem}
+                  onProgressChange={handleMilestoneProgressChange}
                 />
               </div>
             </div>
@@ -1940,32 +1503,23 @@ export default function ProposedTitle() {
                         const userIsCoAdviser = isUserCoAdviser(item);
                         const userIsPanelistItem = isUserPanelist(item);
                         const isReApproval = item.isRevesion === true;
-
                         const thisMentorApproved =
                           (userIsAdviser && item.adviser === true) ||
                           (userIsCoAdviser && item.coAdviser === true) ||
                           (userIsPanelistItem && item.panelist === true);
-
                         const canView =
                           isFullyApprovedStatus || isReadyForDefense || isForSchedule ||
                           isDoneStatus || isRevisionStatus || item.isRevesion === true || thisMentorApproved;
-
                         const showForScheduleButton =
                           normalizedRole !== 'subject_instructor' &&
                           item.status === 'Approved' && fullyProceeded &&
                           (normalizedRole === 'adviser' || userIsAdviser || (normalizedRole === 'panelist' && userIsPanelistItem));
-
                         const isReadyRole = ['subject_instructor', 'admin', 'organizer'].includes(normalizedRole);
-                        const readyStatusAllowed = isReadyRole
-                          ? item.status === 'for_schedule'
-                          : (isFullyApprovedStatus || isForSchedule);
-                        const showReadyButton =
-                          readyStatusAllowed && showReadyForDefense && canAct && !userIsAdviser;
-
+                        const readyStatusAllowed = isReadyRole ? item.status === 'for_schedule' : (isFullyApprovedStatus || isForSchedule);
+                        const showReadyButton = readyStatusAllowed && showReadyForDefense && canAct && !userIsAdviser;
                         const showActionBlock =
                           !isDone && !isReadyForDefense && !isForSchedule && !isRejectedStatus &&
                           normalizedRole !== 'subject_instructor' && normalizedRole !== 'student';
-
                         const chapterProgress = (() => {
                           if (!isSubjectInstructor && !fullyProceeded) return null;
                           const total = SEQUENTIAL_CHAPTERS.length;
@@ -1973,52 +1527,28 @@ export default function ProposedTitle() {
                           const proceeded = SEQUENTIAL_CHAPTERS.filter((ch) => getApprovalVal(approvals, ch)).length;
                           return { proceeded, total };
                         })();
-
                         const nextSeqChapter = getNextSequentialChapter(item);
                         const isNextFinal = nextSeqChapter === 'Full Manuscript';
                         const isRowLoading = rowProceedingId === item._id;
                         const mentorsBothApproved = item.adviser === true && item.coAdviser === true;
-
                         const chapterStepLabel = (() => {
                           const approvals = item.chapterProgressionApprovals || {};
                           const done = SEQUENTIAL_CHAPTERS.filter((ch) => getApprovalVal(approvals, ch)).length;
                           return `${Math.min(done + 1, SEQUENTIAL_CHAPTERS.length)}/${SEQUENTIAL_CHAPTERS.length}`;
                         })();
-
                         const proceedControl = !canProceedChapters ? null : !mentorsBothApproved ? (
-                          <span
-                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-blue-500 bg-blue-50 border border-blue-200 rounded-lg cursor-help"
-                            title="Waiting for adviser & co-adviser to approve this proposal before proceeding chapters"
-                          >
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-blue-500 bg-blue-50 border border-blue-200 rounded-lg cursor-help" title="Waiting for adviser & co-adviser to approve this proposal before proceeding chapters">
                             <Lock className="w-3.5 h-3.5" /> Waiting Mentors
                           </span>
                         ) : !nextSeqChapter ? (
-                          <span
-                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-yellow-800 bg-yellow-50 border border-yellow-300 rounded-lg"
-                            title="All 6 sequential chapters have been proceeded — defense buttons are now unlocked"
-                          >
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-yellow-800 bg-yellow-50 border border-yellow-300 rounded-lg" title="All 6 sequential chapters have been proceeded — defense buttons are now unlocked">
                             <Unlock className="w-3.5 h-3.5" /> All Proceeded
                           </span>
                         ) : (
-                          <button
-                            onClick={() => handleSequentialProceed(item)}
-                            disabled={isRowLoading}
-                            title={
-                              isNextFinal
-                                ? 'Proceed FULL MANUSCRIPT — this will UNLOCK the Defense buttons'
-                                : `Proceed "${nextSeqChapter}" — unlock next chapter for the student`
-                            }
-                            className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-lg shadow-sm transition disabled:opacity-50 ${
-                              isNextFinal
-                                ? 'bg-yellow-400 hover:bg-yellow-300 text-blue-950 ring-2 ring-yellow-300'
-                                : 'bg-blue-900 hover:bg-blue-950 text-white'
-                            }`}
-                          >
-                            {isRowLoading ? (
-                              <>
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" /> Proceeding...
-                              </>
-                            ) : (
+                          <button onClick={() => handleSequentialProceed(item)} disabled={isRowLoading}
+                            title={isNextFinal ? 'Proceed FULL MANUSCRIPT — this will UNLOCK the Defense buttons' : `Proceed "${nextSeqChapter}" — unlock next chapter for the student`}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-lg shadow-sm transition disabled:opacity-50 ${isNextFinal ? 'bg-yellow-400 hover:bg-yellow-300 text-blue-950 ring-2 ring-yellow-300' : 'bg-blue-900 hover:bg-blue-950 text-white'}`}>
+                            {isRowLoading ? (<><Loader2 className="w-3.5 h-3.5 animate-spin" /> Proceeding...</>) : (
                               <>
                                 <span className="px-1.5 py-0.5 rounded bg-white/20 text-[10px] font-bold">{chapterStepLabel}</span>
                                 <ArrowRight className="w-3.5 h-3.5" />
@@ -2027,7 +1557,6 @@ export default function ProposedTitle() {
                             )}
                           </button>
                         );
-
                         return (
                           <tr key={item._id} className="odd:bg-white even:bg-blue-50/60 hover:bg-yellow-50 transition">
                             <td className="py-3.5 px-4">
@@ -2090,11 +1619,16 @@ export default function ProposedTitle() {
                               <div className="flex items-center justify-center gap-1.5 flex-wrap">
                                 {proceedControl}
 
-                                {isSubjectInstructor && (
-                                  <button onClick={() => handleOpenProgressionModal(item)} title="Manage chapter progression" className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-white bg-blue-900 hover:bg-blue-950 rounded-lg shadow-sm transition">
-                                    <Award className="w-3.5 h-3.5" /> Progression
-                                  </button>
-                                )}
+                                {/* ⭐ REMOVED: Progression Button */}
+
+                                {/* Milestones button */}
+                                <button
+                                  onClick={() => handleOpenMilestoneModal(item)}
+                                  title="Open chapter milestone checklist"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-blue-900 bg-blue-100 hover:bg-blue-200 rounded-lg shadow-sm transition"
+                                >
+                                  <ListChecks className="w-3.5 h-3.5" /> Milestones
+                                </button>
 
                                 <button onClick={() => canView && handleOpenModal(item)} disabled={!canView}
                                   title={canView ? 'View thesis document and mentor feedback' : 'Waiting for mentor approval before documents can be viewed'}

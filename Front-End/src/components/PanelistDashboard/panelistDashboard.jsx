@@ -372,7 +372,7 @@ const ScheduleItem = ({
   const dLabel = safeStr(dateLabel, 'TBA');
   const tmLabel = safeStr(timeLabel, 'TBA');
   const locLabel = safeStr(locationLabel, 'TBA');
-  const mLabel = safeStr(mentors, 'No panelists');
+  const mLabel = safeStr(mentors, 'No secretariat');
   const aLabel = safeStr(actionLabel, 'View');
   const createdName = safeStr(createdBy?.name);
   const createdRole = safeStr(createdBy?.role);
@@ -514,7 +514,7 @@ export default function AcademixPanelistDashboard() {
         typeof locRaw === 'string' ? locRaw : safeStr(locRaw) || 'TBA';
       const isVirtual = /zoom|online|virtual|meet|teams/i.test(loc);
 
-      let mentors = 'No panelists assigned';
+      let mentors = 'No secretariat assigned';
       if (Array.isArray(s.panelists) && s.panelists.length > 0) {
         const names = s.panelists
           .map((p) => {
@@ -565,7 +565,7 @@ export default function AcademixPanelistDashboard() {
         : s.status === 'scheduled'
         ? 'Confirmed'
         : s.status === 'pending'
-        ? 'Pending Panelist'
+        ? 'Pending Secretariat'
         : safeStr(s.status) || 'Scheduled';
 
       let dateLabel = 'TBA';
@@ -743,7 +743,7 @@ export default function AcademixPanelistDashboard() {
   const handleConfirmSlot = useCallback(
     async (scheduleId, panelistId) => {
       if (!scheduleId || !panelistId) {
-        setActionError('Missing schedule or panelist ID.');
+        setActionError('Missing schedule or secretariat ID.');
         return;
       }
       setActionError('');
@@ -753,7 +753,7 @@ export default function AcademixPanelistDashboard() {
         const res = await confirmPanelist(
           scheduleId,
           panelistId,
-          'Confirmed via panelist dashboard'
+          'Confirmed via secretariat dashboard'
         );
         if (res?.success) {
           setActionSuccess(res?.message || 'Slot confirmed successfully.');
@@ -777,15 +777,15 @@ export default function AcademixPanelistDashboard() {
 
   // ⭐ Banner display data for UserDashboardBanner
   const bannerDisplayData = useMemo(() => {
-    const roleLabel = formatRole(role) || 'Panelist';
+    const roleLabel = formatRole(role) || 'Secretariat';
     return {
       group: {
-        name: 'BiPSU Panelist Portal',
+        name: 'BiPSU Secretariat Portal',
         referralCode: 'N/A',
         section: {
           name: `${roleLabel} Access`,
           subject: {
-            title: 'Panelist Dashboard',
+            title: 'Secretariat Dashboard',
           },
         },
       },

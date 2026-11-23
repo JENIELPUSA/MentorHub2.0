@@ -63,6 +63,11 @@ export const navbarLinks = [
                 icon: FileText,
                 path: "/dashboard/department",
             },
+            {
+                label: "Milestone Tracking",
+                icon: FileText,
+                path: "/dashboard/chaptermilestonetracker",
+            },
         ],
     },
     {

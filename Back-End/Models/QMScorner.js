@@ -10,7 +10,7 @@ const QMScornerSchema = new mongoose.Schema(
 
     description: {
       type: String,
-      required: false, // Optional field
+      required: false,
       trim: true,
       default: "",
     },

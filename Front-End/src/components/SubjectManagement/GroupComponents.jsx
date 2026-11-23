@@ -190,7 +190,7 @@ const GroupDashboard = ({
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        if (!groupName.trim()) { setError('Group name is required'); return; }
+        if (!groupName.trim()) { setError('Section name is required'); return; }
         setIsLoading(true);
         setError('');
         try {
@@ -200,7 +200,7 @@ const GroupDashboard = ({
             setGroupName('');
             setShowForm(false);
         } catch (err) {
-            setError(err.message || 'Failed to create group');
+            setError(err.message || 'Failed to create section');
         } finally {
             setIsLoading(false);
         }
@@ -285,7 +285,7 @@ const GroupDashboard = ({
     };
 
     const handleSaveEdit = async () => {
-        if (!editName.trim()) { setError('Group name is required'); return; }
+        if (!editName.trim()) { setError('Section name is required'); return; }
         setIsSaving(true);
         setError('');
         try {
@@ -293,7 +293,7 @@ const GroupDashboard = ({
             setIsEditing(false);
             setSelectedGroup({ ...selectedGroup, name: editName.trim() });
         } catch (err) {
-            setError(err.message || 'Failed to update group');
+            setError(err.message || 'Failed to update section');
         } finally {
             setIsSaving(false);
         }
@@ -516,7 +516,7 @@ const GroupDashboard = ({
                     <button
                         onClick={handleBackToSections}
                         className="p-1.5 hover:bg-white/20 rounded-lg transition text-white shrink-0"
-                        title="Back to Groups"
+                        title="Back to Sections"
                     >
                         <ArrowLeft className="w-4 h-4" />
                     </button>
@@ -526,9 +526,9 @@ const GroupDashboard = ({
                     </div>
 
                     <div className="min-w-0 flex-1">
-                        <h2 className="text-sm font-bold text-white truncate">My Groups</h2>
+                        <h2 className="text-sm font-bold text-white truncate">My Sections</h2>
                         <p className="text-[11px] text-blue-100 truncate">
-                            {section?.title || section?.name || 'Section'} • {filteredGroups.length} group{filteredGroups.length !== 1 ? 's' : ''}
+                            {section?.title || section?.name || 'Section'} • {filteredGroups.length} section{filteredGroups.length !== 1 ? 's' : ''}
                         </p>
                     </div>
                 </div>
@@ -579,7 +579,7 @@ const GroupDashboard = ({
                                             <button
                                                 onClick={() => setIsEditing(true)}
                                                 className="p-2 text-blue-500 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition"
-                                                title="Edit Group Name"
+                                                title="Edit Section Name"
                                             >
                                                 <Edit className="w-4 h-4" />
                                             </button>
@@ -1115,7 +1115,7 @@ const GroupDashboard = ({
                                             {filteredMembers.length === 0 ? (
                                                 <tr>
                                                     <td colSpan="5" className="px-6 py-8 text-center text-slate-500">
-                                                        {memberSearchTerm ? 'No members match your search' : 'No members in this group yet'}
+                                                        {memberSearchTerm ? 'No members match your search' : 'No members in this section yet'}
                                                     </td>
                                                 </tr>
                                             ) : (
@@ -1171,7 +1171,7 @@ const GroupDashboard = ({
                                     <Search className="w-4 h-4 text-blue-400 absolute left-3 top-1/2 -translate-y-1/2" />
                                     <input
                                         type="text"
-                                        placeholder="Search groups..."
+                                        placeholder="Search sections..."
                                         value={searchTerm}
                                         onChange={(e) => setSearchTerm(e.target.value)}
                                         className="pl-9 pr-4 py-2 border border-blue-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none w-48 md:w-64 text-sm bg-white"
@@ -1199,7 +1199,7 @@ const GroupDashboard = ({
                                 className="px-4 py-2 bg-yellow-400 hover:bg-yellow-500 text-blue-900 font-bold rounded-xl shadow-sm transition flex items-center gap-2"
                             >
                                 <Plus className="w-4 h-4" />
-                                Create Group
+                                Create Section
                             </button>
                         </div>
 
@@ -1213,10 +1213,10 @@ const GroupDashboard = ({
                                     <Users className="w-10 h-10 text-yellow-500" />
                                 </div>
                                 <h4 className="text-lg font-semibold text-slate-700">
-                                    {searchTerm ? 'No matching groups found' : 'No groups yet'}
+                                    {searchTerm ? 'No matching sections found' : 'No sections yet'}
                                 </h4>
                                 <p className="text-sm text-slate-500 mt-1">
-                                    {searchTerm ? 'Try adjusting your search terms' : 'Click "Create Group" to create your first group'}
+                                    {searchTerm ? 'Try adjusting your search terms' : 'Click "Create Section" to create your first section'}
                                 </p>
                                 {!searchTerm && (
                                     <button
@@ -1224,7 +1224,7 @@ const GroupDashboard = ({
                                         className="mt-4 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl shadow-sm transition flex items-center gap-2 mx-auto"
                                     >
                                         <Plus className="w-4 h-4" />
-                                        Create First Group
+                                        Create First Section
                                     </button>
                                 )}
                             </div>
@@ -1320,7 +1320,7 @@ const GroupDashboard = ({
                                 <table className="w-full">
                                     <thead className="bg-blue-600 border-b border-blue-700">
                                         <tr>
-                                            <th className="px-6 py-3 text-left text-xs font-semibold text-white uppercase tracking-wider">Group</th>
+                                            <th className="px-6 py-3 text-left text-xs font-semibold text-white uppercase tracking-wider">Section</th>
                                             <th className="px-6 py-3 text-left text-xs font-semibold text-white uppercase tracking-wider">Adviser</th>
                                             <th className="px-6 py-3 text-left text-xs font-semibold text-white uppercase tracking-wider">Co-Adviser</th>
                                             <th className="px-6 py-3 text-left text-xs font-semibold text-white uppercase tracking-wider">Members</th>
@@ -1449,8 +1449,8 @@ const GroupDashboard = ({
                                     <Plus className="w-5 h-5" />
                                 </div>
                                 <div>
-                                    <h3 className="text-lg font-bold text-white">Create New Group</h3>
-                                    <p className="text-xs text-blue-100">Add a new group to this section</p>
+                                    <h3 className="text-lg font-bold text-white">Create New Section</h3>
+                                    <p className="text-xs text-blue-100">Add a new section</p>
                                 </div>
                             </div>
                             <button
@@ -1465,19 +1465,19 @@ const GroupDashboard = ({
                         <form onSubmit={handleSubmit} className="p-6 space-y-4">
                             <div>
                                 <label className="block text-sm font-semibold text-blue-900 mb-1.5">
-                                    Group Name *
+                                    Section Name *
                                 </label>
                                 <input
                                     type="text"
                                     value={groupName}
                                     onChange={(e) => { setGroupName(e.target.value); setError(''); }}
-                                    placeholder="e.g. Group A - Web Development"
+                                    placeholder="e.g. Section A - Web Development"
                                     className="w-full px-4 py-3 bg-blue-50/50 border border-blue-200 rounded-xl text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 focus:bg-white outline-none transition"
                                     autoFocus
                                     disabled={isLoading}
                                 />
                                 <p className="mt-1.5 text-[11px] text-slate-500">
-                                    Give your group a clear and descriptive name.
+                                    Give your section a clear and descriptive name.
                                 </p>
                             </div>
 
@@ -1505,7 +1505,7 @@ const GroupDashboard = ({
                                     {isLoading ? (
                                         <><Loader2 className="w-4 h-4 animate-spin" /> Creating...</>
                                     ) : (
-                                        <><Check className="w-4 h-4" /> Create Group</>
+                                        <><Check className="w-4 h-4" /> Create Section</>
                                     )}
                                 </button>
                             </div>

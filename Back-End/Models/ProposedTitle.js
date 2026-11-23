@@ -15,7 +15,7 @@ const CHAPTERS = [
   'Others',
 ];
 
-// ⭐ Sequential order — Chapter 1 muna, walang Preliminary
+// Sequential order — Chapter 1 muna, walang Preliminary
 const SEQUENTIAL_CHAPTERS = [
   'Chapter 1',
   'Chapter 2',
@@ -26,15 +26,10 @@ const SEQUENTIAL_CHAPTERS = [
   'Full Manuscript',
 ];
 
-// Chapters na kailangan para maging "all completed"
 const REQUIRED_CHAPTERS = ['Chapter 1', 'Chapter 2', 'Chapter 3', 'Chapter 4', 'Chapter 5'];
 
-// Chapters na counted sa sequential progression
 const PROGRESSION_CHAPTERS = SEQUENTIAL_CHAPTERS;
 
-// ============================================================
-// NEW ENUMS (ADDITIVE ONLY)
-// ============================================================
 const TRACK_ENUM = [
   'Autonomous Systems',
   'Healthcare Informatics',
@@ -200,10 +195,6 @@ const ProposedTitleSchema = new Schema(
     defenseSchedule: { type: DefenseScheduleSchema, default: () => ({}) },
     isUrgent: { type: Boolean, default: false, index: true },
     priority: { type: Number, default: 0, min: 0, max: 10, index: true },
-
-    // ============================================================
-    // ⭐ SEQUENTIAL CHAPTER LOCK FIELDS — WALANG Preliminary Pages
-    // ============================================================
     nextAllowedChapter: {
       type: String,
       enum: CHAPTERS,

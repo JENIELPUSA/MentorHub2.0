@@ -15,11 +15,12 @@ import { NotificationProvider } from "./contexts/NotificationContext/Notificatio
 import { CommentProvider } from "./contexts/CommentContext/CommentContext.jsx";
 import { ScheduleProvider } from "./contexts/ScheduleContext/ScheduleContext.jsx";
 import { FormatProvider } from "./contexts/FormatContext/FormatContext.jsx";
-import SocketListener from "./components/SocketListener/SocketListener.jsx"; // adjust path
+import SocketListener from "./components/SocketListener/SocketListener.jsx";
+import { ChapterMilestoneProvider } from "./contexts/ChapterMilestoneContext/ChapterMilestoneContext.jsx";
 
 createRoot(document.getElementById("root")).render(
-  <StrictMode>
-    <AuthProvider>
+  <AuthProvider>
+    <ChapterMilestoneProvider>
       <FormatProvider>
         <ScheduleProvider>
           <CommentProvider>
@@ -47,6 +48,8 @@ createRoot(document.getElementById("root")).render(
           </CommentProvider>
         </ScheduleProvider>
       </FormatProvider>
-    </AuthProvider>
-  </StrictMode>
+
+    </ChapterMilestoneProvider>
+
+  </AuthProvider>
 );

@@ -1,6 +1,6 @@
 import {
     Bell, X, FileText, CheckCircle, AlertCircle,
-    Clock, Users, LogOut, Lock, ArrowLeftRight, CheckCheck,
+    Clock, Users, LogOut, Lock, CheckCheck,
     User, Settings, ChevronRight, Shield, Mail, Calendar,
     IdCard, ShieldCheck, Camera, Upload, Loader2, Trash2,
 } from "lucide-react";
@@ -9,7 +9,6 @@ import { useContext, useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { NotificationContext } from "../contexts/NotificationContext/NotificationContext";
 import ChangePassword from "../components/Login/UpdatePassword";
-import ConfirmationModal from "../components/ReusableFolder/ConfirmationModal";
 import { useAuth } from "../contexts/AuthContext";
 
 /* ============================================================
@@ -400,7 +399,6 @@ export const Header = () => {
         email,
         first_name,
         last_name,
-        switchRole,
         updateAvatar,
         removeAvatar,
         avatarUrl,
@@ -413,9 +411,6 @@ export const Header = () => {
     const [isProfileOpen, setIsProfileOpen] = useState(false);
     const [isChangePasswordOpen, setIsChangePasswordOpen] = useState(false);
     const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
-    const [isSwitchingRole, setIsSwitchingRole] = useState(false);
-    const [isSwitchConfirmOpen, setIsSwitchConfirmOpen] = useState(false);
-    const [switchError, setSwitchError] = useState(null);
 
     const [markingIds, setMarkingIds] = useState(() => new Set());
     const [isMarkingAll, setIsMarkingAll] = useState(false);
@@ -441,8 +436,8 @@ export const Header = () => {
     } = useContext(NotificationContext) || {};
 
     const roleLower = String(role || "").toLowerCase();
-    const isSwitchableRole = roleLower === "adviser" || roleLower === "panelist";
-    const targetRole = roleLower === "adviser" ? "panelist" : "adviser";
+    // Label na ipinapakita sa UI: "panelist" -> "secretariat" (hindi binabago ang actual role value)
+    const displayRole = roleLower === "panelist" ? "secretariat" : roleLower;
 
     // ⭐ Handle avatar upload — delegated to AuthContext
     const handleAvatarUpdate = async (file) => {
@@ -575,43 +570,6 @@ export const Header = () => {
     const handleCloseChangePassword = () => setIsChangePasswordOpen(false);
     const handleCloseProfileModal = () => setIsProfileModalOpen(false);
 
-    const handleSwitchRoleClick = () => {
-        if (!targetRole || isSwitchingRole) return;
-        setIsProfileOpen(false);
-        setSwitchError(null);
-        setIsSwitchConfirmOpen(true);
-    };
-
-    const handleConfirmSwitch = async () => {
-        if (!targetRole) return;
-
-        setIsSwitchingRole(true);
-        setSwitchError(null);
-
-        try {
-            const result = await switchRole(targetRole);
-
-            if (result.success) {
-                setIsSwitchConfirmOpen(false);
-                setIsSwitchingRole(false);
-                setTimeout(() => logout(), 150);
-                return;
-            }
-
-            setSwitchError(result.message || "Failed to switch role.");
-        } catch (err) {
-            setSwitchError(err.message || "Something went wrong.");
-        } finally {
-            setIsSwitchingRole(false);
-        }
-    };
-
-    const handleCancelSwitch = () => {
-        if (isSwitchingRole) return;
-        setIsSwitchConfirmOpen(false);
-        setSwitchError(null);
-    };
-
     const getTypeIcon = (title) => {
         if (title?.includes("Approved")) return <CheckCircle size={14} />;
         if (title?.includes("Rejected")) return <AlertCircle size={14} />;
@@ -669,10 +627,6 @@ export const Header = () => {
               ? "from-blue-500 to-blue-700"
               : "from-slate-500 to-slate-700";
 
-    const confirmMessage = switchError
-        ? `❌ ${switchError}`
-        : `Are you sure you want to switch from "${roleLower}" to "${targetRole}"? You will be logged out and need to log in again with the new role.`;
-
     const hasUnread = unreadCount > 0;
 
     const userForModal = {
@@ -693,24 +647,8 @@ export const Header = () => {
                                 className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider ring-1 ring-inset ${roleBadgeColor}`}
                             >
                                 <Shield size={10} />
-                                {roleLower}
+                                {displayRole}
                             </span>
-
-                            {isSwitchableRole && (
-                                <button
-                                    onClick={handleSwitchRoleClick}
-                                    disabled={isSwitchingRole}
-                                    className="group inline-flex items-center gap-1.5 rounded-full border border-blue-900 bg-blue-900 px-3 py-1.5 text-[11px] font-semibold text-white shadow-sm transition-all hover:bg-blue-950 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-60"
-                                >
-                                    <ArrowLeftRight
-                                        size={12}
-                                        className={isSwitchingRole ? "animate-spin" : "transition-transform group-hover:rotate-180"}
-                                    />
-                                    <span className="capitalize">
-                                        {isSwitchingRole ? "Switching…" : `Switch to ${targetRole}`}
-                                    </span>
-                                </button>
-                            )}
                         </div>
                     )}
 
@@ -968,32 +906,11 @@ export const Header = () => {
                                         <div className="mt-3 flex items-center gap-2">
                                             <span className="inline-flex items-center gap-1 rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white ring-1 ring-inset ring-white/30 backdrop-blur-sm">
                                                 <Shield size={10} />
-                                                {roleLower}
+                                                {displayRole}
                                             </span>
                                         </div>
                                     )}
                                 </div>
-
-                                {isSwitchableRole && (
-                                    <div className="border-b border-slate-100 bg-slate-50/50 px-3 py-2.5">
-                                        <button
-                                            onClick={handleSwitchRoleClick}
-                                            disabled={isSwitchingRole}
-                                            className="flex w-full items-center justify-between gap-2 rounded-lg border border-blue-900 bg-white px-3 py-2 text-xs font-semibold text-blue-900 shadow-sm transition-all hover:bg-blue-900 hover:text-white hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-60"
-                                        >
-                                            <span className="flex items-center gap-2">
-                                                <ArrowLeftRight
-                                                    size={13}
-                                                    className={isSwitchingRole ? "animate-spin" : ""}
-                                                />
-                                                <span>
-                                                    {isSwitchingRole ? "Switching…" : `Switch to ${targetRole}`}
-                                                </span>
-                                            </span>
-                                            <ChevronRight size={12} />
-                                        </button>
-                                    </div>
-                                )}
 
                                 <div className="p-1">
                                     <button
@@ -1045,28 +962,13 @@ export const Header = () => {
                 isOpen={isProfileModalOpen}
                 onClose={handleCloseProfileModal}
                 user={userForModal}
-                roleLower={roleLower}
+                roleLower={displayRole}
                 roleGradient={roleGradient}
                 roleBadgeColor={roleBadgeColor}
                 onAvatarUpdate={handleAvatarUpdate}
                 onAvatarRemove={handleAvatarRemove}
                 avatarUrl={avatarUrl}
                 hasAvatar={hasAvatar}
-            />
-
-            <ConfirmationModal
-                isOpen={isSwitchConfirmOpen}
-                onClose={handleCancelSwitch}
-                onConfirm={handleConfirmSwitch}
-                title={switchError ? "Switch Failed" : "Switch Role?"}
-                message={confirmMessage}
-                confirmText={
-                    switchError ? "Try Again" : isSwitchingRole ? "Switching…" : "Switch & Logout"
-                }
-                cancelText="Cancel"
-                isLoading={isSwitchingRole}
-                variant={switchError ? "danger" : "info"}
-                confirmIcon={<ArrowLeftRight className="w-4 h-4" />}
             />
         </>
     );

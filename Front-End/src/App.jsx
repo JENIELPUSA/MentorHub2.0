@@ -20,6 +20,7 @@ import MyResearchGroups from "./components/PanelistDashboard/MyResearchGroups";
 import DefenseCalendar from "./components/Subject_InstructorDashboard/DefenseCalendar";
 import ProposedTopics from "./components/PanelistDashboard/ProposedTopics";
 import DepartmentManager from "./components/DepartmentManager/departmentmanager";
+import ChapterMilestoneTracker from "./components/ChapterMilestoneTracker/chaptermilestonetracker";
 
 function App() {
     const router = createBrowserRouter([
@@ -98,6 +99,10 @@ function App() {
                         {
                             path: "/dashboard/department",
                             element: <DepartmentManager />,
+                        },
+                        {
+                            path: "/dashboard/chaptermilestonetracker",
+                            element: <ChapterMilestoneTracker />,
                         }
                     ],
                 },

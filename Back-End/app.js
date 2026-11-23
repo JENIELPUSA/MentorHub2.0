@@ -19,6 +19,11 @@ const Notification = require("./Routes/NotificationRoute")
 const Comment = require("./Routes/CommentRoute")
 const Schedule = require("./Routes/scheduleRoute")
 const FormatRoute = require("./Routes/FormatRoute")
+const chaptermilestones = require("./Routes/chapterMilestoneRoutes")
+
+
+
+
 
 let app = express();
 
@@ -77,6 +82,8 @@ app.use("/api/v1/notifications", Notification)
 app.use("/api/v1/comments", Comment)
 app.use("/api/v1/schedule", Schedule)
 app.use("/api/v1/formats", FormatRoute)
+app.use("/api/v1/chapter-milestones", chaptermilestones)
+
 app.use(ErrorController);
 
 module.exports = app;

@@ -1370,20 +1370,32 @@ exports.GetByTrackingID = AsyncErrorHandler(async (req, res) => {
   }
 });
 
+
 exports.DisplayProposedTitles = AsyncErrorHandler(async (req, res) => {
   const page = parseInt(req.query.page) || 1;
   const limit = parseInt(req.query.limit) || 5;
   const skip = (page - 1) * limit;
 
-  const { search, status, dateFrom, dateTo, groupId, track, scopeStatus, assignedTo } = req.query;
+  const {
+    search,
+    status,
+    dateFrom,
+    dateTo,
+    groupId,
+    track,
+    scopeStatus,
+    assignedTo,
+  } = req.query;
 
   const role = req.user.role;
   const userId = req.user._id;
   const userObjectId = new mongoose.Types.ObjectId(userId);
 
-  console.log("userId", userId);
-
   const matchStage = {};
+
+  // ============================================================
+  // STUDENT FILTER
+  // ============================================================
   if (role === "student") {
     const studentUser = await UserLoginSchema.findById(userObjectId)
       .select("referredBy")
@@ -1410,8 +1422,16 @@ exports.DisplayProposedTitles = AsyncErrorHandler(async (req, res) => {
     }
   }
 
-  if (groupId) matchStage.groupId = new mongoose.Types.ObjectId(groupId);
+  // ============================================================
+  // GROUP ID FILTER
+  // ============================================================
+  if (groupId && mongoose.Types.ObjectId.isValid(groupId)) {
+    matchStage.groupId = new mongoose.Types.ObjectId(groupId);
+  }
 
+  // ============================================================
+  // SEARCH FILTER
+  // ============================================================
   if (search) {
     matchStage.$or = [
       { title: { $regex: search.trim(), $options: "i" } },
@@ -1420,16 +1440,24 @@ exports.DisplayProposedTitles = AsyncErrorHandler(async (req, res) => {
     ];
   }
 
+  // ============================================================
+  // OTHER FILTERS
+  // ============================================================
   if (status) matchStage.status = status;
   if (track) matchStage.track = track;
   if (scopeStatus) matchStage.scopeStatus = scopeStatus;
+
   if (assignedTo && mongoose.Types.ObjectId.isValid(assignedTo)) {
     matchStage.assignedReviewers = new mongoose.Types.ObjectId(assignedTo);
   }
 
   if (dateFrom || dateTo) {
     matchStage.createdAt = {};
-    if (dateFrom) matchStage.createdAt.$gte = new Date(dateFrom);
+
+    if (dateFrom) {
+      matchStage.createdAt.$gte = new Date(dateFrom);
+    }
+
     if (dateTo) {
       const endOfDay = new Date(dateTo);
       endOfDay.setHours(23, 59, 59, 999);
@@ -1437,8 +1465,16 @@ exports.DisplayProposedTitles = AsyncErrorHandler(async (req, res) => {
     }
   }
 
+  // ============================================================
+  // ROLE MATCH STAGE
+  // ============================================================
   let roleMatchStage = null;
-  if (role === "adviser" || role === "coadviser" || role === "panelist") {
+
+  if (
+    role === "adviser" ||
+    role === "coadviser" ||
+    role === "panelist"
+  ) {
     roleMatchStage = {
       $or: [
         { "groupInfo.adviserId": userObjectId },
@@ -1448,17 +1484,113 @@ exports.DisplayProposedTitles = AsyncErrorHandler(async (req, res) => {
     };
   }
 
+  // ============================================================
+  // SUBJECT INSTRUCTOR ROLE MATCH
+  // Subject.createdBy = logged-in user
+  // ============================================================
+  else if (role === "subject_instructor") {
+    roleMatchStage = {
+      "subjectInfo.createdBy": userObjectId,
+    };
+  }
+
+  // ============================================================
+  // AGGREGATION
+  // ============================================================
   const result = await ProposedTitleModel.aggregate([
-    { $match: matchStage },
-    { $lookup: { from: "groups", localField: "groupId", foreignField: "_id", as: "groupInfo" } },
-    { $unwind: { path: "$groupInfo", preserveNullAndEmptyArrays: true } },
+    {
+      $match: matchStage,
+    },
+
+    // ============================================================
+    // GROUP LOOKUP
+    // ProposedTitle.groupId → Group._id
+    // ============================================================
+    {
+      $lookup: {
+        from: "groups",
+        localField: "groupId",
+        foreignField: "_id",
+        as: "groupInfo",
+      },
+    },
+
+    {
+      $unwind: {
+        path: "$groupInfo",
+        preserveNullAndEmptyArrays: true,
+      },
+    },
+
+    // ============================================================
+    // SECTION LOOKUP
+    // Group.sectionId → Section._id
+    // ============================================================
+    {
+      $lookup: {
+        from: "sections",
+        localField: "groupInfo.sectionId",
+        foreignField: "_id",
+        as: "sectionInfo",
+      },
+    },
+
+    {
+      $unwind: {
+        path: "$sectionInfo",
+        preserveNullAndEmptyArrays: true,
+      },
+    },
+
+    // ============================================================
+    // SUBJECT LOOKUP
+    // Section.subjectId → Subject._id
+    // ============================================================
+    {
+      $lookup: {
+        from: "subjects",
+        localField: "sectionInfo.subjectId",
+        foreignField: "_id",
+        as: "subjectInfo",
+      },
+    },
+
+    {
+      $unwind: {
+        path: "$subjectInfo",
+        preserveNullAndEmptyArrays: true,
+      },
+    },
+
+    // ============================================================
+    // ROLE MATCH
+    // ============================================================
     ...(roleMatchStage ? [{ $match: roleMatchStage }] : []),
 
     ...buildAdviserLookupStages(),
 
-    { $lookup: { from: "userloginschemas", localField: "uploadedBy", foreignField: "_id", as: "uploaderInfo" } },
-    { $unwind: { path: "$uploaderInfo", preserveNullAndEmptyArrays: true } },
+    // ============================================================
+    // UPLOADER LOOKUP
+    // ============================================================
+    {
+      $lookup: {
+        from: "userloginschemas",
+        localField: "uploadedBy",
+        foreignField: "_id",
+        as: "uploaderInfo",
+      },
+    },
 
+    {
+      $unwind: {
+        path: "$uploaderInfo",
+        preserveNullAndEmptyArrays: true,
+      },
+    },
+
+    // ============================================================
+    // COMMENTS LOOKUP
+    // ============================================================
     {
       $lookup: {
         from: "comments",
@@ -1467,7 +1599,17 @@ exports.DisplayProposedTitles = AsyncErrorHandler(async (req, res) => {
         as: "comments",
       },
     },
-    { $unwind: { path: "$comments", preserveNullAndEmptyArrays: true } },
+
+    {
+      $unwind: {
+        path: "$comments",
+        preserveNullAndEmptyArrays: true,
+      },
+    },
+
+    // ============================================================
+    // COMMENT AUTHOR LOOKUP
+    // ============================================================
     {
       $lookup: {
         from: "userloginschemas",
@@ -1476,28 +1618,42 @@ exports.DisplayProposedTitles = AsyncErrorHandler(async (req, res) => {
         as: "commentAuthorInfo",
       },
     },
-    { $unwind: { path: "$commentAuthorInfo", preserveNullAndEmptyArrays: true } },
 
+    {
+      $unwind: {
+        path: "$commentAuthorInfo",
+        preserveNullAndEmptyArrays: true,
+      },
+    },
+
+    // ============================================================
+    // GROUP DOCUMENTS
+    // ============================================================
     {
       $group: {
         _id: "$_id",
+
         title: { $first: "$title" },
         description: { $first: "$description" },
         status: { $first: "$status" },
         remarks: { $first: "$remarks" },
         createdAt: { $first: "$createdAt" },
         updatedAt: { $first: "$updatedAt" },
+
         fileName: { $first: "$fileName" },
         fileUrl: { $first: "$fileUrl" },
         fileType: { $first: "$fileType" },
         isPdf: { $first: "$isPdf" },
+
         adviser: { $first: "$adviser" },
         coAdviser: { $first: "$coAdviser" },
+
         isRevesion: { $first: "$isRevesion" },
         titleUrlTracking: { $first: "$titleUrlTracking" },
         task: { $first: "$task" },
         completedChapters: { $first: "$completedChapters" },
         isAllChaptersCompleted: { $first: "$isAllChaptersCompleted" },
+
         groupInfo: { $first: "$groupInfo" },
         uploaderInfo: { $first: "$uploaderInfo" },
 
@@ -1506,29 +1662,45 @@ exports.DisplayProposedTitles = AsyncErrorHandler(async (req, res) => {
         revisionNumber: { $first: "$revisionNumber" },
         revisionRequestedAt: { $first: "$revisionRequestedAt" },
         groupStatus: { $first: "$groupStatus" },
+
         adviserId: { $first: "$adviserId" },
         coAdviserId: { $first: "$coAdviserId" },
+
         adviserInfo: { $first: "$adviserInfo" },
         coAdviserInfo: { $first: "$coAdviserInfo" },
+
         rubric: { $first: "$rubric" },
         noveltyScore: { $first: "$noveltyScore" },
         feasibilityScore: { $first: "$feasibilityScore" },
         scopeStatus: { $first: "$scopeStatus" },
+
         panelDecision: { $first: "$panelDecision" },
         panelFeedback: { $first: "$panelFeedback" },
+
         reviewDeadline: { $first: "$reviewDeadline" },
         assignedReviewers: { $first: "$assignedReviewers" },
         reviewedBy: { $first: "$reviewedBy" },
+
         commentCount: { $first: "$commentCount" },
         objectives: { $first: "$objectives" },
         sdgGoals: { $first: "$sdgGoals" },
         defenseSchedule: { $first: "$defenseSchedule" },
+
         isUrgent: { $first: "$isUrgent" },
         priority: { $first: "$priority" },
 
-        chapterProgressionApprovals: { $first: "$chapterProgressionApprovals" },
-        chapterProgressionApprovedBy: { $first: "$chapterProgressionApprovedBy" },
-        chapterProgressionApprovedAt: { $first: "$chapterProgressionApprovedAt" },
+        chapterProgressionApprovals: {
+          $first: "$chapterProgressionApprovals",
+        },
+
+        chapterProgressionApprovedBy: {
+          $first: "$chapterProgressionApprovedBy",
+        },
+
+        chapterProgressionApprovedAt: {
+          $first: "$chapterProgressionApprovedAt",
+        },
+
         nextAllowedChapter: { $first: "$nextAllowedChapter" },
         lockedChapters: { $first: "$lockedChapters" },
 
@@ -1539,6 +1711,7 @@ exports.DisplayProposedTitles = AsyncErrorHandler(async (req, res) => {
             userId: "$comments.userId",
             createdAt: "$comments.createdAt",
             updatedAt: "$comments.updatedAt",
+
             author: {
               _id: "$commentAuthorInfo._id",
               first_name: "$commentAuthorInfo.first_name",
@@ -1552,6 +1725,9 @@ exports.DisplayProposedTitles = AsyncErrorHandler(async (req, res) => {
       },
     },
 
+    // ============================================================
+    // SORT COMMENTS
+    // ============================================================
     {
       $addFields: {
         comments: {
@@ -1560,29 +1736,46 @@ exports.DisplayProposedTitles = AsyncErrorHandler(async (req, res) => {
               $filter: {
                 input: "$comments",
                 as: "comment",
-                cond: { $ne: ["$$comment._id", null] },
+                cond: {
+                  $ne: ["$$comment._id", null],
+                },
               },
             },
-            sortBy: { createdAt: 1 },
+            sortBy: {
+              createdAt: 1,
+            },
           },
         },
       },
     },
 
+    // ============================================================
+    // REVIEWED BY LOOKUP
+    // ============================================================
     buildReviewedByLookupStage(),
+
     {
       $addFields: {
         reviewsWithProfiles: buildReviewsWithProfilesStage(),
       },
     },
 
-    { $sort: { priority: -1, createdAt: -1 } },
+    {
+      $sort: {
+        priority: -1,
+        createdAt: -1,
+      },
+    },
 
+    // ============================================================
+    // FACET
+    // ============================================================
     {
       $facet: {
         data: [
           { $skip: skip },
           { $limit: limit },
+
           {
             $project: {
               _id: 1,
@@ -1592,15 +1785,19 @@ exports.DisplayProposedTitles = AsyncErrorHandler(async (req, res) => {
               remarks: 1,
               createdAt: 1,
               updatedAt: 1,
+
               fileName: 1,
               fileUrl: 1,
               fileType: 1,
               isPdf: 1,
+
               adviser: 1,
               coAdviser: 1,
+
               titleUrlTracking: 1,
               task: 1,
               isRevesion: 1,
+
               completion: buildCompletionStage(),
               isFullyCompleted: buildIsFullyCompletedStage(),
               chapterCompletion: buildChapterCompletionStage(),
@@ -1616,22 +1813,38 @@ exports.DisplayProposedTitles = AsyncErrorHandler(async (req, res) => {
               revisionNumber: 1,
               revisionRequestedAt: 1,
               groupStatus: 1,
+
               adviserId: 1,
               coAdviserId: 1,
+
               rubric: buildRubricStage(),
               noveltyScore: 1,
               feasibilityScore: 1,
               scopeStatus: 1,
+
               panelDecision: 1,
               panelFeedback: 1,
+
               reviewDeadline: 1,
               assignedReviewers: 1,
               reviewedBy: 1,
               reviewsWithProfiles: 1,
-              commentCount: { $ifNull: ["$commentCount", { $size: "$comments" }] },
+
+              commentCount: {
+                $ifNull: [
+                  "$commentCount",
+                  { $size: "$comments" },
+                ],
+              },
+
               objectives: buildObjectivesStage(),
-              sdgGoals: { $ifNull: ["$sdgGoals", []] },
+
+              sdgGoals: {
+                $ifNull: ["$sdgGoals", []],
+              },
+
               defenseSchedule: buildDefenseScheduleStage(),
+
               isUrgent: 1,
               priority: 1,
 
@@ -1641,7 +1854,8 @@ exports.DisplayProposedTitles = AsyncErrorHandler(async (req, res) => {
                 last_name: "$adviserInfo.last_name",
                 email: "$adviserInfo.email",
                 role: "$adviserInfo.role",
-                avatar: "$adviserInfo.avatar",  // ⭐ KASAMA NA
+                avatar: "$adviserInfo.avatar",
+
                 full_name: {
                   $concat: [
                     { $ifNull: ["$adviserInfo.first_name", ""] },
@@ -1650,13 +1864,15 @@ exports.DisplayProposedTitles = AsyncErrorHandler(async (req, res) => {
                   ],
                 },
               },
+
               coAdviserInfo: {
                 _id: "$coAdviserInfo._id",
                 first_name: "$coAdviserInfo.first_name",
                 last_name: "$coAdviserInfo.last_name",
                 email: "$coAdviserInfo.email",
                 role: "$coAdviserInfo.role",
-                avatar: "$coAdviserInfo.avatar",  // ⭐ KASAMA NA
+                avatar: "$coAdviserInfo.avatar",
+
                 full_name: {
                   $concat: [
                     { $ifNull: ["$coAdviserInfo.first_name", ""] },
@@ -1666,23 +1882,44 @@ exports.DisplayProposedTitles = AsyncErrorHandler(async (req, res) => {
                 },
               },
 
-              groupName: { $ifNull: ["$groupInfo.groupName", "N/A"] },
+              groupName: {
+                $ifNull: ["$groupInfo.groupName", "N/A"],
+              },
+
               uploaderName: {
                 $ifNull: [
-                  { $concat: ["$uploaderInfo.first_name", " ", "$uploaderInfo.last_name"] },
+                  {
+                    $concat: [
+                      "$uploaderInfo.first_name",
+                      " ",
+                      "$uploaderInfo.last_name",
+                    ],
+                  },
                   "N/A",
                 ],
               },
-              uploaderIdNumber: { $ifNull: ["$uploaderInfo.id_number", "N/A"] },
-              uploaderAvatar: "$uploaderInfo.avatar",  // ⭐ KASAMA NA
+
+              uploaderIdNumber: {
+                $ifNull: ["$uploaderInfo.id_number", "N/A"],
+              },
+
+              uploaderAvatar: "$uploaderInfo.avatar",
+
               comments: 1,
-              commentCountActual: { $size: "$comments" },
+
+              commentCountActual: {
+                $size: "$comments",
+              },
+
               groupInfo: 1,
               uploaderInfo: 1,
             },
           },
         ],
-        totalCount: [{ $count: "count" }],
+
+        totalCount: [
+          { $count: "count" },
+        ],
       },
     },
   ]);
@@ -1692,25 +1929,38 @@ exports.DisplayProposedTitles = AsyncErrorHandler(async (req, res) => {
   const totalPages = Math.ceil(totalCount / limit);
 
   // ============================================================
-  // ⭐ FAST PREVIEW — cache-first, concurrency 2, timeout 8s
+  // FAST PREVIEW — cache-first, concurrency 2, timeout 8s
   // ============================================================
-  const PREVIEW_CACHE_DIR = path.join(process.cwd(), "cache", "previews");
+  const PREVIEW_CACHE_DIR = path.join(
+    process.cwd(),
+    "cache",
+    "previews"
+  );
 
   function readCachedPreview(cacheKey) {
     try {
-      const file = path.join(PREVIEW_CACHE_DIR, `${cacheKey}.png`);
+      const file = path.join(
+        PREVIEW_CACHE_DIR,
+        `${cacheKey}.png`
+      );
+
       if (fs.existsSync(file)) {
         const b64 = fs.readFileSync(file).toString("base64");
         return `data:image/png;base64,${b64}`;
       }
     } catch (_) { }
+
     return null;
   }
 
   function writeCachedPreview(cacheKey, dataUrl) {
     try {
-      fs.mkdirSync(PREVIEW_CACHE_DIR, { recursive: true });
+      fs.mkdirSync(PREVIEW_CACHE_DIR, {
+        recursive: true,
+      });
+
       const base64 = dataUrl.split(",")[1];
+
       fs.writeFileSync(
         path.join(PREVIEW_CACHE_DIR, `${cacheKey}.png`),
         Buffer.from(base64, "base64")
@@ -1724,16 +1974,19 @@ exports.DisplayProposedTitles = AsyncErrorHandler(async (req, res) => {
     ).getTime()}`;
 
     const cached = readCachedPreview(cacheKey);
+
     if (cached) return cached;
 
     try {
       const pdfBuffer = await resolvePdfBuffer(latest.url);
       const doc = await pdf(pdfBuffer, { scale: 1.0 });
       const firstPage = await doc.getPage(1);
+
       const base64 = Buffer.from(firstPage).toString("base64");
       const dataUrl = `data:image/png;base64,${base64}`;
 
       writeCachedPreview(cacheKey, dataUrl);
+
       return dataUrl;
     } catch (err) {
       console.error(`[Preview] ${item._id}:`, err.message);
@@ -1744,20 +1997,28 @@ exports.DisplayProposedTitles = AsyncErrorHandler(async (req, res) => {
   async function runWithLimit(items, limitCount, workerFn) {
     const queue = [...items];
     const results = [];
-    const workers = Array.from({ length: limitCount }, async () => {
-      while (queue.length) {
-        const item = queue.shift();
-        if (!item) break;
-        const res = await workerFn(item);
-        results.push(res);
+
+    const workers = Array.from(
+      { length: limitCount },
+      async () => {
+        while (queue.length) {
+          const item = queue.shift();
+
+          if (!item) break;
+
+          const res = await workerFn(item);
+          results.push(res);
+        }
       }
-    });
+    );
+
     await Promise.all(workers);
+
     return results;
   }
 
   // ============================================================
-  // ⭐ ATTACH latestTracking (metadata lang, walang preview pa)
+  // ATTACH latestTracking
   // ============================================================
   const itemsWithLatest = proposedTitles.map((item) => {
     const tracking = item.titleUrlTracking || [];
@@ -1780,7 +2041,7 @@ exports.DisplayProposedTitles = AsyncErrorHandler(async (req, res) => {
   });
 
   // ============================================================
-  // ⭐ GENERATE PREVIEWS — concurrency 2, 8s timeout
+  // GENERATE PREVIEWS — concurrency 2, 8s timeout
   // ============================================================
   await runWithLimit(itemsWithLatest, 2, async (item) => {
     if (!item.latestTracking) return item;
@@ -1788,8 +2049,11 @@ exports.DisplayProposedTitles = AsyncErrorHandler(async (req, res) => {
     if (item.latestTracking.isPdf) {
       const preview = await Promise.race([
         renderPreview(item, item.latestTracking),
-        new Promise((resolve) => setTimeout(() => resolve(null), 8000)),
+        new Promise((resolve) =>
+          setTimeout(() => resolve(null), 8000)
+        ),
       ]);
+
       item.latestTracking.preview = preview;
     } else if (item.latestTracking.url) {
       item.latestTracking.preview = item.latestTracking.url;
@@ -1799,7 +2063,7 @@ exports.DisplayProposedTitles = AsyncErrorHandler(async (req, res) => {
   });
 
   // ============================================================
-  // ⭐ RESPONSE
+  // RESPONSE
   // ============================================================
   res.status(200).json({
     status: "success",
@@ -1810,6 +2074,7 @@ exports.DisplayProposedTitles = AsyncErrorHandler(async (req, res) => {
     data: itemsWithLatest,
   });
 });
+
 
 const cloudinary = require("cloudinary").v2;
 

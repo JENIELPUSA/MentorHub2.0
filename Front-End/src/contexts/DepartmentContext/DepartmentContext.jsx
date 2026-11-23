@@ -10,7 +10,7 @@ export const DepartmentProvider = ({ children }) => {
 
   const BASE_URL = import.meta.env.VITE_REACT_APP_BACKEND_BASEURL;
 
-  // ⭐ Helper: tanggapin kahit anong 2xx + valid payload
+  // Helper: tanggapin kahit anong 2xx + valid payload
   const isSuccessResponse = (res) => {
     if (!res) return false;
     // HTTP 2xx = success

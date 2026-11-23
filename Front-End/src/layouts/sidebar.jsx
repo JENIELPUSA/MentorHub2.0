@@ -32,7 +32,7 @@ export const Sidebar = forwardRef(({ collapsed, onLogout }, ref) => {
             "/dashboard/Add-User",
             "/dashboard/Add-Subject",
             "/dashboard/archived",
-            "/dashboard/logs-audit", "/dashboard/my-researchGroups", "/dashboard/defense-calendar", "/dashboard/propose-title", "/dashboard/department"
+            "/dashboard/logs-audit", "/dashboard/my-researchGroups", "/dashboard/defense-calendar", "/dashboard/propose-title", "/dashboard/department",
 
         ],
         panelist: [
@@ -44,7 +44,7 @@ export const Sidebar = forwardRef(({ collapsed, onLogout }, ref) => {
             "/dashboard",
             "/dashboard/Add-Subject",
             "/dashboard/defense_schedule",
-            "/dashboard/archived", "/dashboard/propose-title"
+            "/dashboard/archived", "/dashboard/propose-title", "/dashboard/chaptermilestonetracker"
         ],
         student: [
             "/dashboard",

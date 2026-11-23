@@ -1,111 +1,349 @@
-const nodemailer = require('nodemailer');
+const { google } = require('googleapis');
+const fs = require('fs');
+const path = require('path');
 
-// ============================================================
-// 1. Validate required env vars at startup
-// ============================================================
-const REQUIRED_ENV = [
-    'EMAIL_USER',
-    'GOOGLE_CLIENT_ID',
-    'GOOGLE_CLIENT_SECRET',
-    'GOOGLE_REFRESH_TOKEN',
-];
+const oauth2Client = new google.auth.OAuth2(
+    process.env.GOOGLE_CLIENT_ID,
+    process.env.GOOGLE_CLIENT_SECRET,
+    process.env.GOOGLE_REDIRECT_URI
+);
 
-const missingEnv = REQUIRED_ENV.filter((k) => !process.env[k]);
-if (missingEnv.length > 0) {
-    console.error('❌ [sendEmail] Missing environment variables:');
-    missingEnv.forEach((k) => console.error(`   - ${k}`));
-    console.error('   → I-set ito sa production server (.env o hosting dashboard).');
-}
-
-// ============================================================
-// 2. Create Gmail OAuth2 transporter
-// ============================================================
-const transporter = nodemailer.createTransport({
-    service: 'gmail',
-    pool: true,
-    maxMessages: 100,
-    maxConnections: 5,
-    auth: {
-        type: 'OAuth2',
-        user: process.env.EMAIL_USER,
-        clientId: process.env.GOOGLE_CLIENT_ID,
-        clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-        refreshToken: process.env.GOOGLE_REFRESH_TOKEN,
-    },
+// Gmail API credentials
+oauth2Client.setCredentials({
+    refresh_token: process.env.GOOGLE_REFRESH_TOKEN
 });
 
-// ============================================================
-// 3. Verify SMTP connection ONCE at startup (hindi bawat send)
-// ============================================================
-let verifyPromise = null;
+const gmail = google.gmail({
+    version: 'v1',
+    auth: oauth2Client
+});
 
-const verifyTransporter = () => {
-    if (verifyPromise) return verifyPromise;
-
-    verifyPromise = new Promise((resolve) => {
-        transporter.verify((err, ok) => {
-            if (err) {
-                console.error('❌ [sendEmail] Gmail SMTP verify FAILED:', err.message);
-
-                if (/invalid_grant/i.test(err.message)) {
-                    console.error('   → Expired o revoked na ang GOOGLE_REFRESH_TOKEN.');
-                    console.error('   → Kung "Testing" pa ang OAuth consent screen, mag-expire ito after 7 days.');
-                    console.error('   → I-publish ang app sa Google Cloud Console at gumawa ng bagong refresh token.');
-                } else if (/timeout|ECONNREFUSED|ENOTFOUND/i.test(err.message)) {
-                    console.error('   → Naka-block ang outbound port 587 sa server/firewall.');
-                    console.error('   → Buksan ang smtp.gmail.com:587 sa security group.');
-                } else if (/535|auth/i.test(err.message)) {
-                    console.error('   → Mali ang credentials o na-revoke na ang token.');
-                }
-                resolve(false);
-            } else {
-                console.log('✅ [sendEmail] Gmail SMTP ready');
-                resolve(true);
-            }
-        });
-    });
-
-    return verifyPromise;
+// Encode Base64 URL
+const encodeMessage = (message) => {
+    return Buffer.from(message)
+        .toString('base64')
+        .replace(/\+/g, '-')
+        .replace(/\//g, '_')
+        .replace(/=+$/, '');
 };
 
-// Fire-and-forget sa startup (hindi hinaharangan ang app boot)
-verifyTransporter();
+// Base64 line wrapping
+const wrapBase64 = (value) => {
+    return value.match(/.{1,76}/g)?.join('\r\n') || '';
+};
 
-// ============================================================
-// 4. Send email
-// ============================================================
+// Escape HTML
+const escapeHTML = (value = '') => {
+    return String(value).replace(/[&<>"']/g, (char) => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+    })[char]);
+};
+
+// Safe email header
+const safeHeader = (value = '') => {
+    return String(value).replace(/[\r\n]/g, '');
+};
+
+// Build attachment
+const buildAttachment = async (file, boundary) => {
+    let content = file.content;
+
+    if (file.path) {
+        content = await fs.promises.readFile(file.path);
+    }
+
+    if (!content) return '';
+
+    if (!Buffer.isBuffer(content)) {
+        content = Buffer.from(content);
+    }
+
+    const filename = path.basename(
+        file.filename || 'attachment'
+    ).replace(/["\r\n]/g, '_');
+
+    const contentType =
+        file.contentType || 'application/octet-stream';
+
+    return [
+        `--${boundary}`,
+        `Content-Type: ${contentType}; name="${filename}"`,
+        `Content-Disposition: attachment; filename="${filename}"`,
+        'Content-Transfer-Encoding: base64',
+        '',
+        wrapBase64(content.toString('base64')),
+        ''
+    ].join('\r\n');
+};
+
 const sendEmail = async (options) => {
     try {
-        // Basic input validation
-        if (!options?.email) throw new Error('Missing recipient email (options.email)');
-        if (!options?.subject) throw new Error('Missing subject (options.subject)');
-        if (!options?.text && !options?.html) throw new Error('Missing body (options.text or options.html)');
-        if (!process.env.EMAIL_USER) throw new Error('EMAIL_USER env var is not set');
+        if (!process.env.EMAIL_USER) {
+            throw new Error('EMAIL_USER is missing.');
+        }
 
-        const mailOptions = {
-            from: `BiPSU MentorHub 2.0 <${process.env.EMAIL_USER}>`,
-            to: options.email,
-            subject: options.subject,
-            text: options.text,
-            ...(options.html ? { html: options.html } : {}),
-        };
+        if (!process.env.GOOGLE_CLIENT_ID ||
+            !process.env.GOOGLE_CLIENT_SECRET ||
+            !process.env.GOOGLE_REFRESH_TOKEN) {
+            throw new Error('Gmail OAuth credentials are incomplete.');
+        }
 
-        const info = await transporter.sendMail(mailOptions);
-        console.log('✅ [sendEmail] Sent:', info.messageId);
-        return info;
+        if (!options.email) {
+            throw new Error('Recipient email is required.');
+        }
+
+        if (!options.subject) {
+            throw new Error('Email subject is required.');
+        }
+
+        const email = safeHeader(options.email);
+        const subject = safeHeader(options.subject);
+        const text = options.text || '';
+
+        const currentYear = new Date().getFullYear();
+
+        const html = `
+        <!DOCTYPE html>
+        <html lang="en">
+        <head>
+            <meta charset="UTF-8">
+            <meta name="viewport"
+                  content="width=device-width, initial-scale=1.0">
+
+            <title>${escapeHTML(subject)}</title>
+
+            <style>
+                body {
+                    margin: 0;
+                    padding: 0;
+                    font-family: Arial, sans-serif;
+                    background-color: #f8fbfe;
+                    color: #2d3748;
+                }
+
+                .container {
+                    max-width: 600px;
+                    margin: 20px auto;
+                    border-radius: 4px;
+                    overflow: hidden;
+                    border: 1px solid #e2e8f0;
+                }
+
+                .header {
+                    background: linear-gradient(135deg, #1d4e89, #0c3a6e);
+                    padding: 30px 20px;
+                    text-align: center;
+                }
+
+                .agency-name {
+                    color: white;
+                    font-size: 26px;
+                    margin: 10px 0 5px;
+                }
+
+                .system-name {
+                    color: white;
+                    font-size: 15px;
+                }
+
+                .content {
+                    padding: 35px;
+                    background: white;
+                    line-height: 1.6;
+                }
+
+                .greeting {
+                    color: #1e293b;
+                    font-size: 22px;
+                }
+
+                .message {
+                    font-size: 16px;
+                    color: #475569;
+                    line-height: 1.7;
+                }
+
+                .info-card {
+                    background: #f1f5f9;
+                    border-radius: 6px;
+                    padding: 20px;
+                    margin: 25px 0;
+                    border-left: 4px solid #1d4e89;
+                }
+
+                .info-label {
+                    font-weight: bold;
+                    color: #1e40af;
+                    display: block;
+                    margin-bottom: 5px;
+                }
+
+                .info-value {
+                    font-size: 18px;
+                    color: #1e293b;
+                }
+
+                .action-container {
+                    text-align: center;
+                    margin: 35px 0;
+                }
+
+                .action-btn {
+                    display: inline-block;
+                    background: #1d4e89;
+                    color: white !important;
+                    padding: 12px 32px;
+                    border-radius: 4px;
+                    text-decoration: none;
+                    font-weight: bold;
+                }
+
+                .contact-info {
+                    text-align: center;
+                    margin-top: 30px;
+                    color: #64748b;
+                    border-top: 1px solid #e2e8f0;
+                    padding-top: 20px;
+                }
+
+                .footer {
+                    background: #f1f5f9;
+                    padding: 25px;
+                    text-align: center;
+                    font-size: 13px;
+                    color: #64748b;
+                }
+            </style>
+        </head>
+
+        <body>
+            <div class="container">
+
+                <div class="header">
+                    <div style="font-size:42px;">🎓</div>
+
+                    <h1 class="agency-name">
+                        Biliran Province State University MentorHub
+                    </h1>
+
+                    <p class="system-name">
+                        Mentorship and Learning Management System
+                    </p>
+                </div>
+
+                <div class="content">
+
+                    <h2 class="greeting">Greetings!</h2>
+
+                    <div class="message">
+                        ${text}
+                    </div>
+
+                    <div class="info-card">
+                        <span class="info-label">
+                            Session / Topic Reference
+                        </span>
+
+                        <span class="info-value">
+                            ${escapeHTML(subject)}
+                        </span>
+                    </div>
+                    <p class="message">
+                        This is an automated notification from
+                        Biliran Province State University MentorHub regarding
+                        your mentorship session or academic activity.
+                        For inquiries, please contact our support
+                        team during office hours.
+                    </p>
+                    <div class="contact-info">
+                        📍 Naval, Biliran Province, Philippines
+                    </div>
+
+                </div>
+
+                <div class="footer">
+                    © ${currentYear} Biliran Province State University MentorHub.
+                    All rights reserved.
+                </div>
+
+            </div>
+        </body>
+        </html>
+        `;
+
+        const mixedBoundary = `mixed_${Date.now()}`;
+        const alternativeBoundary = `alt_${Date.now()}`;
+
+        const messageParts = [
+            `From: BiPSU MentorHub <${process.env.EMAIL_USER}>`,
+            `To: ${email}`,
+            `Subject: =?UTF-8?B?${Buffer.from(subject).toString('base64')}?=`,
+            'MIME-Version: 1.0',
+            `Content-Type: multipart/mixed; boundary="${mixedBoundary}"`,
+            '',
+            `--${mixedBoundary}`,
+            `Content-Type: multipart/alternative; boundary="${alternativeBoundary}"`,
+            '',
+            `--${alternativeBoundary}`,
+            'Content-Type: text/plain; charset=UTF-8',
+            'Content-Transfer-Encoding: base64',
+            '',
+            wrapBase64(Buffer.from(text).toString('base64')),
+            '',
+            `--${alternativeBoundary}`,
+            'Content-Type: text/html; charset=UTF-8',
+            'Content-Transfer-Encoding: base64',
+            '',
+            wrapBase64(Buffer.from(html).toString('base64')),
+            '',
+            `--${alternativeBoundary}--`,
+            ''
+        ];
+
+        // Attachments
+        for (const file of options.attachments || []) {
+            const attachment = await buildAttachment(
+                file,
+                mixedBoundary
+            );
+
+            if (attachment) {
+                messageParts.push(attachment);
+            }
+        }
+
+        messageParts.push(`--${mixedBoundary}--`);
+
+        const rawMessage = encodeMessage(
+            messageParts.join('\r\n')
+        );
+
+        // Send email using Gmail API
+        const response = await gmail.users.messages.send({
+            userId: 'me',
+            requestBody: {
+                raw: rawMessage
+            }
+        });
+
+        console.log(
+            'Email sent successfully:',
+            response.data.id
+        );
+
+        return response.data;
 
     } catch (error) {
-        console.error('❌ [sendEmail] Error:', error.message);
+        console.error(
+            'Gmail API Error:',
+            error.response?.data || error.message
+        );
 
-        // Surface useful diagnostics sa logs
-        if (error.response) {
-            console.error('   SMTP response:', error.response);
-        }
-        if (/invalid_grant/i.test(error.message) || /invalid_grant/i.test(error.response || '')) {
-            console.error('   → Kailangan ng BAGONG refresh token. I-publish ang OAuth app, tapos regenerate.');
-        }
-
-        throw new Error('There was an error sending the email');
+        throw error;
     }
 };
 
