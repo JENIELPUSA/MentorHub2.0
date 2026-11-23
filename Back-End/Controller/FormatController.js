@@ -385,6 +385,8 @@ exports.DisplayFormats = AsyncErrorHandler(async (req, res) => {
     },
   ]);
 
+
+  
   const formats = result[0].data || [];
   const totalCount = result[0].totalCount[0]?.count || 0;
 
