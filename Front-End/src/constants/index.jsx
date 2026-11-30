@@ -108,6 +108,11 @@ export const navbarLinks = [
                 icon: Lightbulb,
                 path: "/dashboard/proposedTopics",
             },
+            {
+                label: "Student Record",
+                icon: Lightbulb,
+                path: "/dashboard/student",
+            },
         ],
     },
     {

@@ -167,7 +167,7 @@
     "mpath": "^0.9.0",
     "mquery": "^5.0.0",
     "ms": "^2.0.0",
-    "multer": "^2.0.2",
+    "multer": "^2.5.0",
     "negotiator": "^0.6.3",
     "neo-async": "^2.6.2",
     "node-cache": "^5.1.2",
@@ -281,6 +281,7 @@
     "which": "^2.0.2",
     "wildcard": "^2.0.1",
     "ws": "^8.17.1",
+    "xlsx": "^0.18.5",
     "xmlhttprequest-ssl": "^2.1.2"
   },
   "devDependencies": {

@@ -107,8 +107,8 @@ const normalizeTitle = (doc) => {
   const track = doc?.track || "General";
   const createdAt = doc?.createdAt
     ? new Date(doc.createdAt).toLocaleDateString("en-US", {
-        year: "numeric", month: "short", day: "numeric",
-      })
+      year: "numeric", month: "short", day: "numeric",
+    })
     : "—";
 
   const statusBadge = (() => {
@@ -222,9 +222,8 @@ const Avatar = ({ name, size = "sm", ring = true }) => {
   return (
     <div
       title={name}
-      className={`${sizes[size]} ${getAvatarColor(name)} ${
-        ring ? "ring-2 ring-white" : ""
-      } rounded-full flex items-center justify-center text-yellow-300 font-semibold tracking-wide select-none shrink-0`}
+      className={`${sizes[size]} ${getAvatarColor(name)} ${ring ? "ring-2 ring-white" : ""
+        } rounded-full flex items-center justify-center text-yellow-300 font-semibold tracking-wide select-none shrink-0`}
     >
       {getInitials(name)}
     </div>
@@ -577,96 +576,6 @@ export default function BiPSUMentoringHub() {
         customMessage={loginStatus.message}
       />
 
-      {/* FORGOT PASSWORD */}
-      <AnimatePresence>
-        {showForgotPassword && (
-          <motion.div
-            key="forgot-modal-overlay"
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            onClick={(e) => e.target === e.currentTarget && setShowForgotPassword(false)}
-            style={{
-              position: "fixed", inset: 0, zIndex: 90,
-              background: "rgba(11, 28, 48, 0.6)",
-              backdropFilter: "blur(6px)", WebkitBackdropFilter: "blur(6px)",
-              display: "flex", alignItems: "center", justifyContent: "center",
-              padding: "1rem",
-            }}
-          >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.92, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.92, y: 20 }}
-              transition={{ duration: 0.25, ease: "easeOut" }}
-              onClick={(e) => e.stopPropagation()}
-              style={{
-                background: "rgba(255,255,255,0.98)",
-                backdropFilter: "blur(16px)",
-                borderRadius: "1.25rem",
-                width: "100%", maxWidth: "28rem",
-                boxShadow: "0 25px 50px -12px rgba(0,22,73,0.45)",
-                border: `1px solid ${C.surfaceContainerHigh}`,
-                position: "relative", overflow: "hidden",
-                maxHeight: "90vh", overflowY: "auto",
-              }}
-            >
-              <div
-                style={{
-                  position: "absolute", top: 0, left: 0, right: 0,
-                  height: "0.375rem",
-                  background: `linear-gradient(to right, ${C.primary}, ${C.secondary}, ${C.primary})`,
-                  zIndex: 2,
-                }}
-              />
-              <button
-                type="button"
-                onClick={() => setShowForgotPassword(false)}
-                aria-label="Close"
-                style={{
-                  position: "absolute", top: "1rem", right: "1rem",
-                  background: "none", border: "none",
-                  color: C.outline, cursor: "pointer",
-                  padding: "0.25rem", borderRadius: "0.5rem",
-                  display: "flex", alignItems: "center", zIndex: 3,
-                }}
-              >
-                <span style={iconFont}>close</span>
-              </button>
-
-              <div
-                style={{
-                  padding: "2.25rem 1.75rem 0",
-                  display: "flex", flexDirection: "column",
-                  alignItems: "center", textAlign: "center",
-                }}
-              >
-                <div
-                  style={{
-                    width: "4rem", height: "4rem", borderRadius: "1rem",
-                    background: C.surfaceContainerLowest,
-                    display: "flex", alignItems: "center", justifyContent: "center",
-                    boxShadow: "0 8px 20px -6px rgba(0,22,73,0.25)",
-                    border: `1px solid ${C.surfaceContainerHigh}`,
-                    marginBottom: "0.875rem",
-                  }}
-                >
-                  <img src={logo} alt="BiPSU Logo" style={{ width: "3rem", height: "3rem", objectFit: "contain" }} />
-                </div>
-                <h3 style={{ fontFamily: fontSerif, fontSize: "1.375rem", fontWeight: 700, color: C.primary, margin: 0, lineHeight: 1.2 }}>
-                  Reset Your Password
-                </h3>
-                <p style={{ fontSize: "0.75rem", color: C.onSurfaceVariant, marginTop: "0.375rem", marginBottom: 0 }}>
-                  Enter your registered BiPSU email and we'll send you a reset link.
-                </p>
-              </div>
-
-              <div style={{ padding: "1.5rem 1.75rem 1.75rem" }}>
-                <ForgotPassword show={showForgotPassword} onClose={() => setShowForgotPassword(false)} />
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       <motion.div
         initial={{ opacity: 0 }} animate={{ opacity: 1 }}
@@ -1677,6 +1586,14 @@ export default function BiPSUMentoringHub() {
           </div>
         </motion.footer>
       </motion.div>
+
+      {/* FORGOT PASSWORD */}
+      <AnimatePresence>
+        {showForgotPassword && (
+          <ForgotPassword show={showForgotPassword} onClose={() => setShowForgotPassword(false)} />
+        )}
+      </AnimatePresence>
+
     </>
   );
 }

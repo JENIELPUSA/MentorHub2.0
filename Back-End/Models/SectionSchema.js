@@ -5,7 +5,7 @@ const SectionSchema = new Schema(
   {
     name: {
       type: String,
-      required: true,
+      required: true, unique: true,
       trim: true
     },
     subjectId: {

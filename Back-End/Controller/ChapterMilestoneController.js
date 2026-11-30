@@ -5,10 +5,13 @@ const ProposedTitleModel = require("../Models/ProposedTitle");
 const subjectSchema = require("../Models/SubjectSchema");
 const sectionSchema = require("../Models/SectionSchema");
 const groupSchema = require("../Models/GroupName");
+const userLogin = require("../Models/LogInSchema")
+
 
 exports.publishMilestone = AsyncErrorHandler(async (req, res) => {
     try {
         const userId = req.user?._id;
+
         // ==========================================
         // 1. VALIDATE USER
         // ==========================================
@@ -20,59 +23,28 @@ exports.publishMilestone = AsyncErrorHandler(async (req, res) => {
         }
 
         // ==========================================
-        // 2. GET SELECTED PROPOSED TITLE ID
-        // ==========================================
-        const { proposedTitleId } = req.body;
-
-        let selectedTitleId = null;
-
-        if (
-            proposedTitleId &&
-            proposedTitleId !== "null" &&
-            proposedTitleId !== "undefined"
-        ) {
-            if (!mongoose.Types.ObjectId.isValid(proposedTitleId)) {
-                return res.status(400).json({
-                    success: false,
-                    message: "Invalid Proposed Title ID.",
-                });
-            }
-
-            selectedTitleId = new mongoose.Types.ObjectId(proposedTitleId);
-        }
-
-        // ==========================================
-        // 3. GET ALL CHAPTER MILESTONES
+        // 2. GET ALL USER MILESTONE RECORDS
         // ==========================================
         const allUserMilestones = await ChapterMilestoneModel.find({
             createdBy: userId,
         }).lean();
 
         // ==========================================
-        // 4. SEPARATE TEMPLATE AND PUBLISHED RECORDS
+        // 3. SEPARATE TEMPLATE AND PUBLISHED RECORDS
         // ==========================================
         const milestoneTemplates = allUserMilestones.filter(
-            item => !item.proposedTitleId
-        );
-
-        const publishedMilestones = allUserMilestones.filter(
-            item => !!item.proposedTitleId
+            item => !item.groupId && !item.proposedTitleId
         );
 
         console.log("====================================");
         console.log("PUBLISH MILESTONE DEBUG");
         console.log("USER ID:", String(userId));
-        console.log(
-            "SELECTED TITLE:",
-            selectedTitleId ? String(selectedTitleId) : "ALL"
-        );
         console.log("TOTAL RECORDS:", allUserMilestones.length);
         console.log("TEMPLATE RECORDS:", milestoneTemplates.length);
-        console.log("PUBLISHED RECORDS:", publishedMilestones.length);
         console.log("====================================");
 
         // ==========================================
-        // 5. VALIDATE TEMPLATE
+        // 4. VALIDATE TEMPLATE
         // ==========================================
         if (!milestoneTemplates.length) {
             return res.status(404).json({
@@ -82,7 +54,7 @@ exports.publishMilestone = AsyncErrorHandler(async (req, res) => {
         }
 
         // ==========================================
-        // 6. GET SUBJECTS
+        // 5. GET SUBJECTS
         // ==========================================
         const subjects = await subjectSchema.find({
             createdBy: userId,
@@ -94,18 +66,19 @@ exports.publishMilestone = AsyncErrorHandler(async (req, res) => {
             return res.status(200).json({
                 success: true,
                 message: "No subjects found.",
-                proposedTitleCount: 0,
+                groupCount: 0,
                 templateCount: milestoneTemplates.length,
                 createdCount: 0,
                 addedCount: 0,
                 unchangedCount: 0,
+                syncedProposedTitles: 0,
             });
         }
 
         const subjectIds = subjects.map(item => item._id);
 
         // ==========================================
-        // 7. GET SECTIONS
+        // 6. GET SECTIONS
         // ==========================================
         const sections = await sectionSchema.find({
             subjectId: { $in: subjectIds },
@@ -117,18 +90,19 @@ exports.publishMilestone = AsyncErrorHandler(async (req, res) => {
             return res.status(200).json({
                 success: true,
                 message: "No sections found.",
-                proposedTitleCount: 0,
+                groupCount: 0,
                 templateCount: milestoneTemplates.length,
                 createdCount: 0,
                 addedCount: 0,
                 unchangedCount: 0,
+                syncedProposedTitles: 0,
             });
         }
 
         const sectionIds = sections.map(item => item._id);
 
         // ==========================================
-        // 8. GET GROUPS
+        // 7. GET GROUPS
         // ==========================================
         const groups = await groupSchema.find({
             sectionId: { $in: sectionIds },
@@ -140,62 +114,32 @@ exports.publishMilestone = AsyncErrorHandler(async (req, res) => {
             return res.status(200).json({
                 success: true,
                 message: "No groups found.",
-                proposedTitleCount: 0,
+                groupCount: 0,
                 templateCount: milestoneTemplates.length,
                 createdCount: 0,
                 addedCount: 0,
                 unchangedCount: 0,
+                syncedProposedTitles: 0,
             });
         }
 
         const groupIds = groups.map(item => item._id);
 
         // ==========================================
-        // 9. GET PROPOSED TITLES
-        // ==========================================
-        const titleFilter = {
-            groupId: { $in: groupIds },
-        };
-
-        if (selectedTitleId) {
-            titleFilter._id = selectedTitleId;
-        }
-
-        const proposedTitles = await ProposedTitleModel.find(titleFilter)
-            .select("_id groupId")
-            .lean();
-
-        if (!proposedTitles.length) {
-            return res.status(200).json({
-                success: true,
-                message: "No Proposed Titles found.",
-                proposedTitleCount: 0,
-                templateCount: milestoneTemplates.length,
-                createdCount: 0,
-                addedCount: 0,
-                unchangedCount: 0,
-            });
-        }
-
-        const proposedTitleIds = proposedTitles.map(
-            item => item._id
-        );
-
-        // ==========================================
-        // 10. GET EXISTING PUBLISHED MILESTONES
+        // 8. GET EXISTING PUBLISHED MILESTONES
         // ==========================================
         const existingMilestones = await ChapterMilestoneModel.find({
-            proposedTitleId: { $in: proposedTitleIds },
+            groupId: { $in: groupIds },
             createdBy: userId,
         }).lean();
 
         // ==========================================
-        // 11. GROUP EXISTING DOCUMENTS
+        // 9. GROUP EXISTING DOCUMENTS
         // ==========================================
         const existingMap = new Map();
 
         for (const document of existingMilestones) {
-            const key = `${document.proposedTitleId}_${document.chapter}`;
+            const key = `${document.groupId}_${document.chapter}`;
 
             if (!existingMap.has(key)) {
                 existingMap.set(key, []);
@@ -205,26 +149,28 @@ exports.publishMilestone = AsyncErrorHandler(async (req, res) => {
         }
 
         // ==========================================
-        // 12. PREPARE BULK OPERATIONS
+        // 10. PREPARE BULK OPERATIONS
         // ==========================================
         const operations = [];
 
         let addedCount = 0;
         let unchangedCount = 0;
 
-        for (const proposedTitle of proposedTitles) {
+        // Track milestone documents for ProposedTitle synchronization
+        const milestoneSyncMap = new Map();
+
+        for (const group of groups) {
 
             for (const template of milestoneTemplates) {
 
-                const key = `${proposedTitle._id}_${template.chapter}`;
+                const key = `${group._id}_${template.chapter}`;
 
                 const existingDocuments = existingMap.get(key) || [];
 
                 const templateItems = template.milestones || [];
 
                 // ==========================================
-                // 13. NO EXISTING DOCUMENT
-                // CREATE NEW PUBLISHED MILESTONE
+                // 11. CREATE NEW GROUP MILESTONE
                 // ==========================================
                 if (existingDocuments.length === 0) {
 
@@ -250,10 +196,7 @@ exports.publishMilestone = AsyncErrorHandler(async (req, res) => {
                             description: item.description || "",
                             isRequired: item.isRequired,
                             status: "Pending",
-
-                            // Published immediately upon copying
                             isPublished: true,
-
                             completedAt: null,
                             completedBy: null,
                             notes: "",
@@ -269,14 +212,13 @@ exports.publishMilestone = AsyncErrorHandler(async (req, res) => {
                     operations.push({
                         updateOne: {
                             filter: {
-                                proposedTitleId: proposedTitle._id,
+                                groupId: group._id,
                                 chapter: template.chapter,
                                 createdBy: userId,
                             },
                             update: {
                                 $setOnInsert: {
-                                    proposedTitleId: proposedTitle._id,
-                                    groupId: proposedTitle.groupId,
+                                    groupId: group._id,
                                     createdBy: userId,
                                     chapter: template.chapter,
                                     milestones: newMilestones,
@@ -288,87 +230,96 @@ exports.publishMilestone = AsyncErrorHandler(async (req, res) => {
 
                     addedCount += newMilestones.length;
 
+                    // Save for ProposedTitle synchronization
+                    milestoneSyncMap.set(key, {
+                        groupId: group._id,
+                        chapter: template.chapter,
+                    });
+
                     continue;
                 }
 
                 // ==========================================
-                // 14. CHECK EXISTING DOCUMENTS
+                // 12. CHECK EXISTING MILESTONE DOCUMENTS
                 // ==========================================
                 let hasChanges = false;
 
-                for (const existing of existingDocuments) {
+                const existing = existingDocuments[0];
 
-                    const existingLabels = new Set(
-                        (existing.milestones || [])
-                            .map(item =>
-                                item.label?.trim().toLowerCase()
-                            )
-                            .filter(Boolean)
-                    );
+                const existingLabels = new Set(
+                    (existing.milestones || [])
+                        .map(item =>
+                            item.label?.trim().toLowerCase()
+                        )
+                        .filter(Boolean)
+                );
 
-                    const missingMilestones = [];
+                const missingMilestones = [];
 
-                    // ==========================================
-                    // 15. GET MISSING MILESTONES ONLY
-                    // ==========================================
-                    for (const item of templateItems) {
+                // ==========================================
+                // 13. GET MISSING MILESTONES ONLY
+                // ==========================================
+                for (const item of templateItems) {
 
-                        const normalizedLabel = item.label
-                            ?.trim()
-                            .toLowerCase();
+                    const normalizedLabel = item.label
+                        ?.trim()
+                        .toLowerCase();
 
-                        if (!normalizedLabel) {
-                            continue;
-                        }
-
-                        if (existingLabels.has(normalizedLabel)) {
-                            continue;
-                        }
-
-                        missingMilestones.push({
-                            label: item.label,
-                            description: item.description || "",
-                            isRequired: item.isRequired,
-                            status: "Pending",
-
-                            // Published immediately upon copying
-                            isPublished: true,
-
-                            completedAt: null,
-                            completedBy: null,
-                            notes: "",
-                            order: item.order,
-                        });
-
-                        existingLabels.add(normalizedLabel);
+                    if (!normalizedLabel) {
+                        continue;
                     }
 
-                    // ==========================================
-                    // 16. ADD MISSING MILESTONES ONLY
-                    // ==========================================
-                    if (missingMilestones.length > 0) {
+                    if (existingLabels.has(normalizedLabel)) {
+                        continue;
+                    }
 
-                        operations.push({
-                            updateOne: {
-                                filter: {
-                                    _id: existing._id,
-                                    proposedTitleId: proposedTitle._id,
-                                    createdBy: userId,
-                                },
-                                update: {
-                                    $push: {
-                                        milestones: {
-                                            $each: missingMilestones,
-                                        },
+                    missingMilestones.push({
+                        label: item.label,
+                        description: item.description || "",
+                        isRequired: item.isRequired,
+                        status: "Pending",
+                        isPublished: true,
+                        completedAt: null,
+                        completedBy: null,
+                        notes: "",
+                        order: item.order,
+                    });
+
+                    existingLabels.add(normalizedLabel);
+                }
+
+                // ==========================================
+                // 14. ADD MISSING MILESTONES
+                // ==========================================
+                if (missingMilestones.length > 0) {
+
+                    operations.push({
+                        updateOne: {
+                            filter: {
+                                _id: existing._id,
+                                groupId: group._id,
+                                createdBy: userId,
+                            },
+                            update: {
+                                $push: {
+                                    milestones: {
+                                        $each: missingMilestones,
                                     },
                                 },
                             },
-                        });
+                        },
+                    });
 
-                        addedCount += missingMilestones.length;
-                        hasChanges = true;
-                    }
+                    addedCount += missingMilestones.length;
+                    hasChanges = true;
                 }
+
+                // Save existing document for synchronization
+                milestoneSyncMap.set(key, {
+                    groupId: group._id,
+                    chapter: template.chapter,
+                    milestoneId: existing._id,
+                });
 
                 if (!hasChanges) {
                     unchangedCount++;
@@ -377,7 +328,7 @@ exports.publishMilestone = AsyncErrorHandler(async (req, res) => {
         }
 
         // ==========================================
-        // 17. EXECUTE BULK WRITE
+        // 15. EXECUTE BULK WRITE
         // ==========================================
         let result = {
             upsertedCount: 0,
@@ -392,34 +343,154 @@ exports.publishMilestone = AsyncErrorHandler(async (req, res) => {
         }
 
         // ==========================================
-        // 18. RESPONSE
+        // 16. GET ACTUAL MILESTONE DOCUMENTS
+        // ==========================================
+        // Important: Retrieve the actual _id after upsert.
+        // This ensures we use the correct milestone document ID.
+
+        const publishedMilestones = await ChapterMilestoneModel.find({
+            groupId: { $in: groupIds },
+            createdBy: userId,
+            chapter: {
+                $in: milestoneTemplates.map(item => item.chapter),
+            },
+        })
+            .select("_id groupId chapter")
+            .lean();
+
+        // ==========================================
+        // 17. SYNCHRONIZE PROPOSED TITLE
+        // ==========================================
+        let syncedProposedTitles = 0;
+
+        const proposedTitleOperations = [];
+
+        for (const milestone of publishedMilestones) {
+
+            const proposedTitle = await ProposedTitleModel.findOne({
+                groupId: milestone.groupId,
+            })
+                .select("_id titleUrlTracking")
+                .lean();
+
+            if (!proposedTitle) {
+                console.log(
+                    "No ProposedTitle found:",
+                    String(milestone.groupId),
+                    milestone.chapter
+                );
+                continue;
+            }
+
+            const tracking = proposedTitle.titleUrlTracking || [];
+
+            const chapterIndex = tracking.findIndex(
+                item => item.chapter === milestone.chapter
+            );
+
+            if (chapterIndex !== -1) {
+
+                // Update existing chapter tracking
+                proposedTitleOperations.push({
+                    updateOne: {
+                        filter: {
+                            _id: proposedTitle._id,
+                        },
+                        update: {
+                            $set: {
+                                [`titleUrlTracking.${chapterIndex}.chapter_milestone`]:
+                                    milestone._id,
+                            },
+                        },
+                    },
+                });
+
+            } else {
+
+                // Create chapter tracking if it does not exist
+                proposedTitleOperations.push({
+                    updateOne: {
+                        filter: {
+                            _id: proposedTitle._id,
+                        },
+                        update: {
+                            $push: {
+                                titleUrlTracking: {
+                                    chapter: milestone.chapter,
+                                    chapter_milestone: milestone._id,
+                                    url: "",
+                                    urls: [],
+                                    date: new Date(),
+                                    remarks: "",
+                                    action: "create",
+                                    isCompleted: false,
+                                    completedAt: null,
+                                    completedBy: null,
+                                },
+                            },
+                        },
+                    },
+                });
+            }
+
+            syncedProposedTitles++;
+
+            console.log("====================================");
+            console.log("PROPOSED TITLE MILESTONE SYNC");
+            console.log("PROPOSED TITLE ID:", String(proposedTitle._id));
+            console.log("GROUP ID:", String(milestone.groupId));
+            console.log("CHAPTER:", milestone.chapter);
+            console.log("CHAPTER MILESTONE ID:", String(milestone._id));
+            console.log("====================================");
+        }
+
+        // ==========================================
+        // 18. EXECUTE PROPOSED TITLE UPDATES
+        // ==========================================
+        let proposedTitleResult = {
+            modifiedCount: 0,
+        };
+
+        if (proposedTitleOperations.length > 0) {
+            proposedTitleResult = await ProposedTitleModel.bulkWrite(
+                proposedTitleOperations,
+                { ordered: false }
+            );
+        }
+
+        // ==========================================
+        // 19. RESPONSE
         // ==========================================
         return res.status(200).json({
             success: true,
-            message: selectedTitleId
-                ? "Milestones successfully published to the selected Proposed Title."
-                : "Milestones successfully synchronized to all matching Proposed Titles.",
+
+            message: "Milestones successfully published and synchronized with ProposedTitle.",
 
             userId: String(userId),
 
-            publishingMode: selectedTitleId ? "single" : "all",
+            publishingMode: "all_groups",
 
-            selectedTitleId: selectedTitleId
-                ? String(selectedTitleId)
-                : null,
+            groupCount: groups.length,
 
-            proposedTitleCount: proposedTitles.length,
             templateCount: milestoneTemplates.length,
 
             createdCount: result.upsertedCount,
+
             addedCount,
+
             updatedDocuments: result.modifiedCount,
+
             unchangedCount,
+
+            syncedProposedTitles,
+
+            proposedTitleUpdatedDocuments: proposedTitleResult.modifiedCount,
 
             totalOperations: operations.length,
         });
 
     } catch (error) {
+
         console.error("Publish Milestone Error:", error);
 
         return res.status(500).json({
@@ -429,6 +500,8 @@ exports.publishMilestone = AsyncErrorHandler(async (req, res) => {
         });
     }
 });
+
+
 
 
 
@@ -580,10 +653,6 @@ exports.createChapterMilestone = AsyncErrorHandler(async (req, res, next) => {
 
 
 
-
-
-
-
 exports.DisplayChapterMilestones = AsyncErrorHandler(async (req, res) => {
     const userId = req.user._id;
     const role = req.user.role?.toLowerCase().trim();
@@ -599,19 +668,98 @@ exports.DisplayChapterMilestones = AsyncErrorHandler(async (req, res) => {
     // ==========================================
     // ROLE-BASED FILTER
     // ==========================================
+
     if (role === "subject_instructor") {
+
         // Subject Instructor: Own records only
         matchStage.createdBy = toObjectId(userId);
-    }
-    else if (role === "adviser") {
+
+    } else if (role === "adviser") {
+
         // Adviser: Display ALL records
         // No createdBy restriction
+
+    } else if (role === "student") {
+
+        // ==========================================
+        // STEP 1: FIND STUDENT LOGIN
+        // ==========================================
+
+        const studentLogin = await userLogin.findById(userId)
+            .select("referredBy")
+            .lean();
+
+        const referredBy = studentLogin?.referredBy
+            ?.toString()
+            .trim()
+            .toUpperCase();
+
+        console.log("Student ID:", userId);
+        console.log("Student referredBy:", referredBy);
+
+        // ==========================================
+        // STEP 2: FIND STUDENT'S GROUP
+        // ==========================================
+
+        if (!referredBy) {
+            return res.status(200).json({
+                status: "success",
+                currentPage: page,
+                totalPages: 0,
+                totalCount: 0,
+                results: 0,
+                data: [],
+            });
+        }
+
+        const matchedGroup = await groupSchema.findOne({
+            referralCode: referredBy,
+        })
+            .select("_id referralCode")
+            .lean();
+
+        if (!matchedGroup) {
+            return res.status(200).json({
+                status: "success",
+                currentPage: page,
+                totalPages: 0,
+                totalCount: 0,
+                results: 0,
+                data: [],
+            });
+        }
+
+        const matchedGroupId = toObjectId(matchedGroup._id);
+
+        if (!matchedGroupId) {
+            return res.status(200).json({
+                status: "success",
+                currentPage: page,
+                totalPages: 0,
+                totalCount: 0,
+                results: 0,
+                data: [],
+            });
+        }
+
+        console.log("Student Matched Group ID:", matchedGroupId);
+
+        // ==========================================
+        // STEP 3: FORCE STUDENT GROUP FILTER
+        // ==========================================
+
+        // Student can ONLY see milestones belonging
+        // to their own group.
+        matchStage.groupId = matchedGroupId;
+
     }
 
     // ==========================================
     // SEARCH FILTER
     // ==========================================
+
     if (search && search.trim()) {
+
         const regex = {
             $regex: search.trim(),
             $options: "i",
@@ -626,13 +774,20 @@ exports.DisplayChapterMilestones = AsyncErrorHandler(async (req, res) => {
     }
 
     // ==========================================
-    // ADDITIONAL FILTERS
+    // CHAPTER FILTER
     // ==========================================
+
     if (chapter) {
         matchStage.chapter = chapter;
     }
 
-    if (proposedTitleId) {
+    // ==========================================
+    // PROPOSED TITLE FILTER
+    // Only non-student roles can use this filter
+    // ==========================================
+
+    if (proposedTitleId && role !== "student") {
+
         const validTitleId = toObjectId(proposedTitleId);
 
         if (validTitleId) {
@@ -640,7 +795,13 @@ exports.DisplayChapterMilestones = AsyncErrorHandler(async (req, res) => {
         }
     }
 
-    if (groupId) {
+    // ==========================================
+    // GROUP FILTER
+    // Only non-student roles can override group filter
+    // ==========================================
+
+    if (groupId && role !== "student") {
+
         const validGroupId = toObjectId(groupId);
 
         if (validGroupId) {
@@ -651,6 +812,9 @@ exports.DisplayChapterMilestones = AsyncErrorHandler(async (req, res) => {
     // ==========================================
     // AGGREGATION
     // ==========================================
+
+    console.log("FINAL MILESTONE MATCH STAGE:", matchStage);
+
     const result = await ChapterMilestoneModel.aggregate([
         {
             $match: matchStage,
@@ -692,6 +856,7 @@ exports.DisplayChapterMilestones = AsyncErrorHandler(async (req, res) => {
     // ==========================================
     // RESPONSE
     // ==========================================
+
     const chapterMilestones = result[0]?.data || [];
     const totalCount = result[0]?.totalCount?.[0]?.count || 0;
 
@@ -704,7 +869,6 @@ exports.DisplayChapterMilestones = AsyncErrorHandler(async (req, res) => {
         data: chapterMilestones,
     });
 });
-
 
 
 
@@ -722,108 +886,288 @@ exports.getSingleChapterMilestone = AsyncErrorHandler(async (req, res) => {
 });
 
 
+
 exports.getChapterMilestoneByTitleAndChapter = AsyncErrorHandler(async (req, res) => {
     try {
         const { titleId, chapter } = req.params;
-
+        const userId = req.user._id;
         const role = req.user.role?.toLowerCase().trim();
 
-        // ==========================================
-        // VALIDATE CHAPTER
-        // ==========================================
         if (!VALID_CHAPTERS.includes(chapter)) {
             return res.status(400).json({
                 status: "fail",
-                message: "Invalid chapter",
+                message: "Invalid chapter"
             });
         }
 
-        // ==========================================
-        // CHECK PROPOSED TITLE ID
-        // ==========================================
         if (!titleId || titleId === "null" || titleId === "undefined") {
             return res.status(200).json({
                 status: "success",
                 message: "No proposed title assigned yet",
-                data: null,
+                data: null
             });
         }
 
         if (!mongoose.Types.ObjectId.isValid(titleId)) {
             return res.status(400).json({
                 status: "fail",
-                message: "Invalid proposed title ID",
+                message: "Invalid proposed title ID"
             });
         }
 
         // ==========================================
-        // CHECK PROPOSED TITLE
+        // GET PROPOSED TITLE
         // ==========================================
-        const titleExists = await ProposedTitleModel.findById(titleId);
+        const titleExists = await ProposedTitleModel.findById(titleId)
+            .select("title titleUrlTracking groupId uploadedBy adviserId coAdviserId")
+            .lean();
 
         if (!titleExists) {
             return res.status(404).json({
                 status: "fail",
                 message: "Proposed title not found",
-                data: null,
+                data: null
             });
         }
 
         // ==========================================
-        // BUILD QUERY
+        // BUILD QUERY USING GROUP ID
         // ==========================================
         const query = {
-            chapter,
-            proposedTitleId: new mongoose.Types.ObjectId(titleId),
+            chapter
         };
 
-        // ==========================================
-        // ROLE-BASED FILTER
-        // ==========================================
-        if (role === "subject_instructor") {
+        if (role === "student") {
+            // Get student's referral code
+            const studentLogin = await userLogin.findById(userId)
+                .select("referredBy")
+                .lean();
+
+            const referredBy = studentLogin?.referredBy;
+
+            if (!referredBy) {
+                return res.status(200).json({
+                    status: "success",
+                    message: "No group assigned to this student",
+                    data: null
+                });
+            }
+
+            // Find matching group
+            const matchedGroup = await groupSchema.findOne({
+                referralCode: referredBy.toString().trim().toUpperCase()
+            })
+                .select("_id")
+                .lean();
+
+            if (!matchedGroup) {
+                return res.status(200).json({
+                    status: "success",
+                    message: "No matching group found",
+                    data: null
+                });
+            }
+
+            query.groupId = matchedGroup._id;
+
+        } else if (role === "subject_instructor") {
 
             const createdBy = resolveCreatorId(req, titleExists);
 
             if (!createdBy) {
                 return res.status(400).json({
                     status: "fail",
-                    message: "Cannot identify milestone creator",
+                    message: "Cannot identify milestone creator"
                 });
             }
 
+            query.groupId = titleExists.groupId;
             query.createdBy = createdBy;
 
         } else if (role === "adviser") {
 
-            // Adviser: Display milestones from ALL creators
+            query.groupId = titleExists.groupId;
 
+        } else {
+
+            query.groupId = titleExists.groupId;
         }
 
         // ==========================================
-        // FIND CHAPTER MILESTONE
+        // GET CHAPTER MILESTONE
         // ==========================================
         const chapterMilestone = await ChapterMilestoneModel.findOne(query)
             .sort({ updatedAt: -1, createdAt: -1 })
             .lean();
 
         // ==========================================
-        // FILTER PUBLISHED MILESTONE ITEMS ONLY
+        // BUILD URL MAPS
+        // ==========================================
+        const urlsByMilestone = new Map();
+        const urlsByParentMilestone = new Map();
+        const chapterScopedUrls = [];
+        const urlsUnmatched = [];
+
+        const norm = (s) => String(s || "").trim().toLowerCase();
+
+        const tracking = titleExists.titleUrlTracking || [];
+        const currentCmId = chapterMilestone
+            ? String(chapterMilestone._id)
+            : null;
+
+        const validMilestoneIds = new Set(
+            (chapterMilestone?.milestones || []).map((m) => String(m._id))
+        );
+
+        tracking
+            .filter((t) => norm(t.chapter) === norm(chapter))
+            .forEach((t) => {
+                const parentId = t.chapter_milestone
+                    ? String(t.chapter_milestone)
+                    : null;
+
+                (t.urls || []).forEach((u) => {
+                    const filePayload = {
+                        _id: u._id,
+                        url: u.url,
+                        fileName: u.fileName || "",
+                        milestoneId: u.milestoneId || null,
+                        remarks: u.remarks || "",
+                        uploadedBy: u.uploadedBy || null,
+                        uploadedAt: u.uploadedAt || null,
+                    };
+
+                    chapterScopedUrls.push(filePayload);
+
+                    console.log("[CM-TRACE]", {
+                        chapterParam: chapter,
+                        trackingChapter: t.chapter,
+                        url: u.url,
+                        urlMilestoneId: String(u.milestoneId || "NULL"),
+                        urlParentId: parentId || "NULL",
+                        currentCmId,
+                        milestoneIdValid: u.milestoneId
+                            ? validMilestoneIds.has(String(u.milestoneId))
+                            : false,
+                    });
+
+                    // By milestone item
+                    if (u.milestoneId) {
+                        const key = String(u.milestoneId);
+
+                        if (!urlsByMilestone.has(key)) {
+                            urlsByMilestone.set(key, []);
+                        }
+
+                        urlsByMilestone.get(key).push(filePayload);
+                    }
+
+                    // By parent milestone
+                    if (parentId) {
+                        if (!urlsByParentMilestone.has(parentId)) {
+                            urlsByParentMilestone.set(parentId, []);
+                        }
+
+                        urlsByParentMilestone.get(parentId).push(filePayload);
+                    }
+
+                    if (!u.milestoneId && !parentId) {
+                        urlsUnmatched.push(filePayload);
+                    }
+                });
+            });
+
+        // ==========================================
+        // DEBUG LOGS
         // ==========================================
         if (chapterMilestone) {
-            chapterMilestone.milestones = (
-                chapterMilestone.milestones || []
-            ).filter(item => item.isPublished === true);
+            console.log("[CM-DEBUG] chapter:", chapter);
+            console.log("[CM-DEBUG] groupId:", chapterMilestone.groupId);
+            console.log("[CM-DEBUG] CM _id:", currentCmId);
+            console.log("[CM-DEBUG] milestone item _ids:", [...validMilestoneIds]);
+            console.log("[CM-DEBUG] URL milestoneIds:", [...urlsByMilestone.keys()]);
+            console.log("[CM-DEBUG] URL parent _ids:", [...urlsByParentMilestone.keys()]);
+            console.log("[CM-DEBUG] chapterScopedUrls:", chapterScopedUrls.length);
+            console.log("[CM-DEBUG] Unmatched URLs:", urlsUnmatched.length);
+        } else {
+            console.warn("[CM-DEBUG] No chapterMilestone found for chapter:", chapter);
+            console.warn("[CM-DEBUG] But tracking has", chapterScopedUrls.length, "URL(s) for this chapter");
         }
 
         // ==========================================
-        // RESPONSE
+        // ATTACH URLS WITH 3-LEVEL FALLBACK
         // ==========================================
+        if (chapterMilestone) {
+            const sortedMilestones = (chapterMilestone.milestones || [])
+                .slice()
+                .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+
+            const firstMilestoneId =
+                sortedMilestones.length > 0
+                    ? String(sortedMilestones[0]._id)
+                    : null;
+
+            const sortedChapterScoped = [...chapterScopedUrls].sort(
+                (a, b) =>
+                    new Date(b.uploadedAt || 0) -
+                    new Date(a.uploadedAt || 0)
+            );
+
+            chapterMilestone.milestones = sortedMilestones
+                .filter((item) => item.isPublished === true)
+                .map((item) => {
+
+                    // 1. Primary: direct match by milestoneId
+                    let files = urlsByMilestone.get(String(item._id)) || [];
+
+                    // 2. Fallback: parent CM
+                    if (files.length === 0) {
+                        files =
+                            urlsByParentMilestone.get(String(chapterMilestone._id)) || [];
+                    }
+
+                    // 3. Last resort: attach chapter URLs to first milestone
+                    if (
+                        files.length === 0 &&
+                        firstMilestoneId &&
+                        String(item._id) === firstMilestoneId &&
+                        sortedChapterScoped.length > 0
+                    ) {
+                        console.warn(
+                            "[CM-FALLBACK] attaching",
+                            sortedChapterScoped.length,
+                            "chapter-scoped URL(s) to first milestone",
+                            String(item._id)
+                        );
+
+                        files = sortedChapterScoped;
+                    }
+
+                    files = [...files].sort(
+                        (a, b) =>
+                            new Date(b.uploadedAt || 0) -
+                            new Date(a.uploadedAt || 0)
+                    );
+
+                    return {
+                        ...item,
+                        urls: files,
+                        latestUrl: files[0] || null,
+                        fileCount: files.length,
+                        latestMilestoneId: files[0]?.milestoneId || null,
+                        latestRemarks: files[0]?.remarks || "",
+                    };
+                });
+        }
+
+        console.log("chapterMilestone", chapterMilestone);
+
         return res.status(200).json({
             status: "success",
             message: chapterMilestone
                 ? "Published chapter milestones found"
                 : "No existing chapter milestone found",
-            data: chapterMilestone || null,
+            data: chapterMilestone || null
         });
 
     } catch (error) {
@@ -832,7 +1176,7 @@ exports.getChapterMilestoneByTitleAndChapter = AsyncErrorHandler(async (req, res
         return res.status(500).json({
             status: "error",
             message: "Failed to retrieve chapter milestone",
-            error: error.message,
+            error: error.message
         });
     }
 });
@@ -863,6 +1207,7 @@ exports.updateChapterMilestone = AsyncErrorHandler(async (req, res) => {
     }
 
     await existingMilestone.save();
+
 
     res.status(200).json({
         status: "success",
@@ -1288,3 +1633,4 @@ exports.deleteChecklistItem = AsyncErrorHandler(async (req, res) => {
         data: chapterMilestone,
     });
 });
+

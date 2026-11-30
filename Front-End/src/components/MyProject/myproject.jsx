@@ -153,6 +153,112 @@ const formatMilestoneDate = (d) => {
   }
 };
 
+// ⭐ MILESTONE (PARTS) HELPERS
+const isMilestoneCompleted = (m) =>
+  (m?.status || '').toLowerCase().trim() === 'completed';
+
+// Kunin ang milestones galing sa group.milestoneUploads, naka-group by chapter
+const buildMilestonesByChapter = (milestoneUploads) => {
+  const map = {};
+  if (!Array.isArray(milestoneUploads)) return map;
+
+  milestoneUploads.forEach((upload) => {
+    const cm = upload?.chapterMilestone;
+    const chapter = cm?.chapter || upload?.chapter;
+    const list = cm?.milestones;
+    if (!chapter || !Array.isArray(list)) return;
+    if (map[chapter]) return; // isang beses lang per chapter (iwas duplicate uploads)
+
+    const seen = new Set();
+    map[chapter] = list
+      .filter((m) => {
+        if (!m || m.isPublished === false) return false;
+        const key = (m.label || '').trim().toLowerCase();
+        if (seen.has(key)) return false; // iwas duplicate label
+        seen.add(key);
+        return true;
+      })
+      .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  });
+
+  return map;
+};
+
+// ⭐ Pinaka-last na upload sa milestoneUploads (may url)
+const getLatestMilestoneUpload = (milestoneUploads) => {
+  if (!Array.isArray(milestoneUploads)) return null;
+  const withUrl = milestoneUploads
+    .map((u, idx) => ({ u, idx }))
+    .filter(({ u }) => u && (u.url || u.urls?.[0]?.url));
+  if (withUrl.length === 0) return null;
+
+  const getTs = (u) => new Date(u.createdAt || u.updatedAt || 0).getTime() || 0;
+  const allHaveDates = withUrl.every(({ u }) => getTs(u) > 0);
+
+  // Kung kumpleto ang petsa, sort by date; kung hindi, ang huli sa array
+  const sorted = [...withUrl].sort((a, b) =>
+    allHaveDates && getTs(b.u) !== getTs(a.u) ? getTs(b.u) - getTs(a.u) : b.idx - a.idx
+  );
+
+  const latest = sorted[0].u;
+  return { ...latest, url: latest.url || latest.urls?.[0]?.url || null };
+};
+
+// ⭐ Bawat milestone (part) ay may sariling file(s) sa upload.urls[] (urls[].milestoneId === milestone._id).
+// LAHAT ng files per milestone ang kinukuha (hindi lang ang latest), naka-sort newest → oldest.
+// Ang urls[]._id ang ipapasa sa PDF viewer.
+const buildUrlsByMilestone = (milestoneUploads) => {
+  const map = {};
+  if (!Array.isArray(milestoneUploads)) return map;
+  const seen = new Set();
+
+  milestoneUploads.forEach((upload, uploadIdx) => {
+    const urls = Array.isArray(upload?.urls) ? upload.urls : [];
+    urls.forEach((entry, entryIdx) => {
+      if (!entry?.milestoneId || !entry?.url) return;
+
+      // iwas duplicate (parehong urls entry na lumalabas sa ibang upload)
+      const dedupeKey = entry._id ? String(entry._id) : `${entry.milestoneId}|${entry.url}`;
+      if (seen.has(dedupeKey)) return;
+      seen.add(dedupeKey);
+
+      const key = String(entry.milestoneId);
+      const ts = new Date(entry.uploadedAt || upload.updatedAt || upload.createdAt || 0).getTime() || 0;
+      const order = uploadIdx * 1000 + entryIdx; // tie-breaker: mas huli = mas bago
+      if (!map[key]) map[key] = [];
+      map[key].push({ upload, entry, ts, order });
+    });
+  });
+
+  Object.keys(map).forEach((k) => {
+    map[k].sort((a, b) => (b.ts !== a.ts ? b.ts - a.ts : b.order - a.order));
+  });
+
+  return map;
+};
+
+const getFileNameFromEntry = (entry) => {
+  if (entry?.fileName) return entry.fileName;
+  try {
+    const last = decodeURIComponent((entry?.url || '').split('/').pop() || '');
+    return last.replace(/^mentorhub_\d+_/, '') || 'Untitled file';
+  } catch {
+    return 'Untitled file';
+  }
+};
+
+const formatUploadDateTime = (d) => {
+  if (!d) return '';
+  try {
+    return new Date(d).toLocaleString('en-US', {
+      month: 'short', day: 'numeric', year: 'numeric',
+      hour: 'numeric', minute: '2-digit',
+    });
+  } catch {
+    return '';
+  }
+};
+
 const backendCommentToAnnotation = (comment) => {
   const pos = comment.position || {};
   const x = pos.x ?? 0.1;
@@ -297,6 +403,8 @@ export default function App() {
   const [isSavingPdf, setIsSavingPdf] = useState(false);
   const [toastMessage, setToastMessage] = useState(null);
   const [selectedContributor, setSelectedContributor] = useState(null);
+  const [directPdfUrl, setDirectPdfUrl] = useState(null); // url galing sa milestone upload
+  const [pdfReloadKey, setPdfReloadKey] = useState(0);
 
   // 🔥 FETCH GROUP DETAILS
   const lastGroupKeyRef = useRef(null);
@@ -343,6 +451,8 @@ export default function App() {
 
   const proposedTitleId = useMemo(() => {
     if (!viewSubmission) return activeTrackingId || null;
+    // ⭐ Milestone upload: ang resolved ID mismo ang gamit sa comments
+    if (directPdfUrl && activeTrackingId) return activeTrackingId;
     const tracking = viewSubmission?.titleUrlTracking;
     if (Array.isArray(tracking) && tracking.length > 0) {
       const latest = [...tracking].sort((a, b) =>
@@ -351,7 +461,7 @@ export default function App() {
       if (latest?._id) return latest._id;
     }
     return activeTrackingId || viewSubmission?._id || null;
-  }, [viewSubmission, activeTrackingId]);
+  }, [viewSubmission, activeTrackingId, directPdfUrl]);
 
   useEffect(() => {
     if (!comments || comments.length === 0) return;
@@ -380,6 +490,28 @@ export default function App() {
   useEffect(() => {
     let cancelled = false;
     const fetchPdf = async () => {
+      // ⭐ Milestone upload: direct url ang gamit (hindi GetPdfBlobUrl)
+      if (isViewMode && directPdfUrl) {
+        setPdfBlobLoading(true);
+        setPdfBlobError(null);
+        try {
+          let finalUrl = directPdfUrl;
+          try {
+            const res = await fetch(directPdfUrl);
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const blob = await res.blob();
+            finalUrl = URL.createObjectURL(blob);
+          } catch (e) {
+            console.warn('⚠️ Blob fetch failed, using direct url:', e);
+          }
+          if (cancelled) { if (finalUrl !== directPdfUrl) URL.revokeObjectURL(finalUrl); return; }
+          setPdfBlobUrl(prev => { if (prev) URL.revokeObjectURL(prev); return finalUrl; });
+        } finally {
+          if (!cancelled) setPdfBlobLoading(false);
+        }
+        return;
+      }
+
       if (!isViewMode || !activeTrackingId || !GetPdfBlobUrl) {
         setPdfBlobUrl(prev => { if (prev) URL.revokeObjectURL(prev); return null; });
         setPdfBlobError(null);
@@ -400,11 +532,11 @@ export default function App() {
     };
     fetchPdf();
     return () => { cancelled = true; };
-  }, [isViewMode, activeTrackingId, GetPdfBlobUrl]);
+  }, [isViewMode, activeTrackingId, GetPdfBlobUrl, directPdfUrl, pdfReloadKey]);
 
   useEffect(() => () => { if (pdfBlobUrl) URL.revokeObjectURL(pdfBlobUrl); }, []);
 
-  // ⭐ MILESTONES
+  // ⭐ MILESTONES (chapters)
   const milestones = useMemo(() => {
     return SEQUENTIAL_CHAPTERS.map((chapter, idx) => {
       const ch = getChapterStatus(chapter, currentTitle);
@@ -463,6 +595,33 @@ export default function App() {
   const group = groupDetails?.group || {};
   const groupSection = group.section || {};
   const groupSubject = groupSection.subject || {};
+
+  // ⭐ MILESTONES (parts) per chapter — galing sa group.milestoneUploads
+  const milestonesByChapter = useMemo(
+    () =>
+      buildMilestonesByChapter(
+        groupDetails?.group?.milestoneUploads || groupDetails?.milestoneUploads
+      ),
+    [groupDetails]
+  );
+
+  // ⭐ Pinaka-last na upload sa milestone
+  const latestMilestoneUpload = useMemo(
+    () =>
+      getLatestMilestoneUpload(
+        groupDetails?.group?.milestoneUploads || groupDetails?.milestoneUploads
+      ),
+    [groupDetails]
+  );
+
+  // ⭐ LAHAT ng urls entries PER milestone (bawat file may sariling View button)
+  const urlsByMilestone = useMemo(
+    () =>
+      buildUrlsByMilestone(
+        groupDetails?.group?.milestoneUploads || groupDetails?.milestoneUploads
+      ),
+    [groupDetails]
+  );
 
   const groupName =
     group.name ||
@@ -573,45 +732,40 @@ export default function App() {
     null;
 
   const latestChapter =
+    latestMilestoneUpload?.chapter ||
     currentTitle?.latestTracking?.chapter ||
     group?.latestTracking?.chapter ||
     null;
 
   const latestUrl =
+    latestMilestoneUpload?.url ||
     currentTitle?.latestTracking?.url ||
     group?.latestTracking?.url ||
     null;
 
   // 🔥 HANDLERS
-  const handleViewLatestUpload = async () => {
-    const tracking = currentTitle?.titleUrlTracking || [];
-    if (!Array.isArray(tracking) || tracking.length === 0) {
-      showNotification('⚠️ No upload is attached to this title.', true);
+  // ⭐ View button ng bawat FILE sa milestone — ang urls[]._id ang ipinapasa sa PDF viewer
+  const handleOpenMilestoneFile = async (hit) => {
+    if (!hit?.entry?.url) {
+      showNotification('⚠️ No upload found for this milestone.', true);
       return;
     }
-
-    const sorted = [...tracking].sort((a, b) => {
-      const ta = new Date(a.createdAt || a.completedAt || 0).getTime();
-      const tb = new Date(b.createdAt || b.completedAt || 0).getTime();
-      return tb - ta;
-    });
-    const latest = sorted[0];
-
-    if (!latest?._id) {
-      showNotification('❌ No valid tracking ID found for the latest upload.', true);
-      return;
-    }
+    const { upload, entry } = hit;
 
     resetAnnotationsForNewSubmission();
     try { if (ResetComments) ResetComments(); } catch (e) { console.warn(e); }
 
-    setViewSubmission(currentTitle);
-    setActiveTrackingId(latest._id);
+    setViewSubmission({
+      ...(currentTitle || {}),
+      title: upload.title || currentTitle?.title,
+    });
+    setDirectPdfUrl(entry.url);
+    setActiveTrackingId(entry._id); // ⭐ urls._id
     setIsViewMode(true);
 
-    if (FetchCommentsByProposedTitle) {
+    if (FetchCommentsByProposedTitle && entry._id) {
       try {
-        await FetchCommentsByProposedTitle(latest._id, 1, 100);
+        await FetchCommentsByProposedTitle(entry._id, 1, 100);
       } catch (err) {
         console.warn('⚠️ FetchComments error:', err);
       }
@@ -622,11 +776,16 @@ export default function App() {
     setIsViewMode(false);
     setViewSubmission(null);
     setActiveTrackingId(null);
+    setDirectPdfUrl(null);
     setPdfBlobUrl(prev => { if (prev) URL.revokeObjectURL(prev); return null; });
     try { if (ResetComments) ResetComments(); } catch (e) { console.warn(e); }
   };
 
   const handleRetryPdf = () => {
+    if (directPdfUrl) {
+      setPdfReloadKey((k) => k + 1);
+      return;
+    }
     if (!activeTrackingId || !GetPdfBlobUrl) return;
     setPdfBlobError(null);
     setPdfBlobLoading(true);
@@ -1067,15 +1226,6 @@ export default function App() {
                   </div>
                 </div>
               </div>
-              <div className="flex flex-col sm:flex-row lg:flex-col gap-1 shrink-0 lg:w-56">
-                <button
-                  className="inline-flex items-center justify-center gap-1 px-4 py-2.5 rounded-lg bg-blue-600 text-white text-[13px] font-semibold hover:bg-blue-900 transition-colors shadow-sm ring-2 ring-yellow-300/50"
-                  onClick={handleViewLatestUpload}
-                >
-                  <span className="material-symbols-outlined text-[18px]">visibility</span>
-                  <span>View Latest Upload</span>
-                </button>
-              </div>
             </div>
 
             {/* Progress */}
@@ -1281,7 +1431,7 @@ export default function App() {
                   </span>
                 </div>
                 <div className="grid grid-cols-1 gap-2 pt-1">
-                  {/* ⭐ Adviser — with avatar from proposedTitles */}
+                  {/* Adviser */}
                   <div className="p-2 bg-blue-50 rounded-lg flex items-center gap-2 border border-blue-100">
                     <div className="w-9 h-9 rounded-full bg-blue-900 text-yellow-200 flex items-center justify-center font-bold text-[13px] shrink-0 overflow-hidden ring-2 ring-blue-300">
                       {adviserAvatarUrl ? (
@@ -1304,7 +1454,7 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* ⭐ Co-Adviser — with avatar from proposedTitles */}
+                  {/* Co-Adviser */}
                   <div className="p-2 bg-yellow-50 rounded-lg flex items-center gap-2 border border-yellow-200">
                     <div className="w-9 h-9 rounded-full bg-yellow-400 text-blue-900 flex items-center justify-center font-bold text-[13px] shrink-0 overflow-hidden ring-2 ring-yellow-300">
                       {coAdviserAvatarUrl ? (
@@ -1430,85 +1580,209 @@ export default function App() {
                   No chapter progression available for this title yet.
                 </div>
               )}
-              {visibleMilestones.map((m) => (
-                <div
-                  key={m.id}
-                  className={`flex flex-col md:flex-row md:items-center justify-between p-2 rounded-lg transition-colors border ${
-                    m.status === 'done'
-                      ? 'bg-yellow-50 hover:bg-yellow-100 border-yellow-200'
-                      : m.rawStatus === 'completed'
-                      ? 'bg-yellow-50/60 hover:bg-yellow-100 border-yellow-200'
-                      : m.rawStatus === 'submitted'
-                      ? 'bg-blue-50 hover:bg-blue-100 border-blue-200'
-                      : m.rawStatus === 'unlocked'
-                      ? 'bg-white hover:bg-blue-50 border-blue-200'
-                      : 'bg-slate-50 hover:bg-slate-100 border-slate-200'
-                  }`}
-                >
-                  <div className="flex items-center gap-2">
-                    <div className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
-                      m.status === 'done'
-                        ? 'bg-blue-600 text-yellow-200'
-                        : m.rawStatus === 'completed'
-                        ? 'bg-yellow-400 text-blue-900'
-                        : m.rawStatus === 'submitted'
-                        ? 'bg-blue-100 text-blue-700 border border-blue-400'
-                        : m.rawStatus === 'unlocked'
-                        ? 'bg-blue-600 text-white'
-                        : 'bg-slate-200 text-slate-500'
-                    }`}>
-                      <span className="material-symbols-outlined text-[16px]">
-                        {m.status === 'done'
-                          ? 'check_circle'
+
+              {visibleMilestones.map((m) => {
+                const parts = milestonesByChapter[m.chapter] || [];
+                const partsDone = parts.filter(isMilestoneCompleted).length;
+
+                return (
+                  <div key={m.id} className="space-y-1">
+                    {/* ── CHAPTER ROW ── */}
+                    <div
+                      className={`flex flex-col md:flex-row md:items-center justify-between p-2 rounded-lg transition-colors border ${
+                        m.status === 'done'
+                          ? 'bg-yellow-50 hover:bg-yellow-100 border-yellow-200'
                           : m.rawStatus === 'completed'
-                          ? 'bolt'
+                          ? 'bg-yellow-50/60 hover:bg-yellow-100 border-yellow-200'
                           : m.rawStatus === 'submitted'
-                          ? 'hourglass_top'
+                          ? 'bg-blue-50 hover:bg-blue-100 border-blue-200'
                           : m.rawStatus === 'unlocked'
-                          ? 'unlock'
-                          : 'lock'}
-                      </span>
-                    </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1">
-                        <span className={`text-[13px] ${m.status === 'done' ? 'font-bold text-blue-900' : 'font-semibold text-slate-900'}`}>
-                          {m.title}
-                        </span>
-                        {m.chapter === 'Full Manuscript' && (
-                          <span className="text-[9px] font-bold bg-yellow-300 text-yellow-900 px-1.5 py-0.5 rounded">
-                            FINAL GATE
+                          ? 'bg-white hover:bg-blue-50 border-blue-200'
+                          : 'bg-slate-50 hover:bg-slate-100 border-slate-200'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        <div className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
+                          m.status === 'done'
+                            ? 'bg-blue-600 text-yellow-200'
+                            : m.rawStatus === 'completed'
+                            ? 'bg-yellow-400 text-blue-900'
+                            : m.rawStatus === 'submitted'
+                            ? 'bg-blue-100 text-blue-700 border border-blue-400'
+                            : m.rawStatus === 'unlocked'
+                            ? 'bg-blue-600 text-white'
+                            : 'bg-slate-200 text-slate-500'
+                        }`}>
+                          <span className="material-symbols-outlined text-[16px]">
+                            {m.status === 'done'
+                              ? 'check_circle'
+                              : m.rawStatus === 'completed'
+                              ? 'bolt'
+                              : m.rawStatus === 'submitted'
+                              ? 'hourglass_top'
+                              : m.rawStatus === 'unlocked'
+                              ? 'lock_open'
+                              : 'lock'}
                           </span>
-                        )}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1">
+                            <span className={`text-[13px] ${m.status === 'done' ? 'font-bold text-blue-900' : 'font-semibold text-slate-900'}`}>
+                              {m.title}
+                            </span>
+                            {m.chapter === 'Full Manuscript' && (
+                              <span className="text-[9px] font-bold bg-yellow-300 text-yellow-900 px-1.5 py-0.5 rounded">
+                                FINAL GATE
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-slate-500 truncate max-w-2xl">{m.desc}</p>
+                        </div>
                       </div>
-                      <p className="text-xs text-slate-500 truncate max-w-2xl">{m.desc}</p>
+                      <div className="mt-2 md:mt-0 flex items-center gap-4 pl-10 md:pl-0">
+                        <span className="text-xs font-mono text-slate-500">{m.date}</span>
+                        <span className={`text-[11px] font-medium ${
+                          m.status === 'done'
+                            ? 'text-yellow-800'
+                            : m.rawStatus === 'completed'
+                            ? 'text-yellow-700'
+                            : m.rawStatus === 'submitted'
+                            ? 'text-blue-700'
+                            : m.rawStatus === 'unlocked'
+                            ? 'text-blue-600'
+                            : 'text-slate-500'
+                        }`}>{m.meta}</span>
+                      </div>
                     </div>
-                  </div>
-                  <div className="mt-2 md:mt-0 flex items-center gap-4 pl-10 md:pl-0">
-                    <span className="text-xs font-mono text-slate-500">{m.date}</span>
-                    <span className={`text-[11px] font-medium ${
-                      m.status === 'done'
-                        ? 'text-yellow-800'
-                        : m.rawStatus === 'completed'
-                        ? 'text-yellow-700'
-                        : m.rawStatus === 'submitted'
-                        ? 'text-blue-700'
-                        : m.rawStatus === 'unlocked'
-                        ? 'text-blue-600'
-                        : 'text-slate-500'
-                    }`}>{m.meta}</span>
-                    {m.url && (
-                      <a
-                        href={m.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-[11px] text-blue-600 hover:text-yellow-700 hover:underline font-semibold"
-                      >
-                        Open
-                      </a>
+
+                    {/* ── MILESTONES / PARTS (nasa ilalim ng chapter) ── */}
+                    {parts.length > 0 && (
+                      <div className="ml-6 md:ml-10 pl-4 border-l-2 border-blue-200 space-y-1">
+                        <div className="flex items-center justify-between pt-1">
+                          <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">
+                            Milestones
+                          </span>
+                          <span className="text-[10px] font-mono text-blue-700 font-semibold">
+                            {partsDone} / {parts.length} Completed
+                          </span>
+                        </div>
+
+                        {parts.map((p) => {
+                          const done = isMilestoneCompleted(p);
+                          const files = urlsByMilestone[String(p._id)] || [];
+                          return (
+                            <div
+                              key={p._id || p.label}
+                              className={`px-2 py-1.5 rounded-md border text-xs ${
+                                done
+                                  ? 'bg-yellow-50/70 border-yellow-200'
+                                  : 'bg-white border-slate-200'
+                              }`}
+                            >
+                            <div className="flex items-start justify-between gap-3">
+                              <div className="flex items-start gap-2 min-w-0">
+                                <span
+                                  className={`material-symbols-outlined text-[16px] mt-0.5 shrink-0 ${
+                                    done ? 'text-blue-600' : 'text-slate-400'
+                                  }`}
+                                >
+                                  {done ? 'check_circle' : 'radio_button_unchecked'}
+                                </span>
+                                <div className="min-w-0">
+                                  <p
+                                    className={`font-semibold ${
+                                      done ? 'text-slate-400 line-through' : 'text-slate-900'
+                                    }`}
+                                  >
+                                    {p.label}
+                                    {p.isRequired && !done && (
+                                      <span className="ml-1 text-[9px] text-rose-600 font-bold">REQUIRED</span>
+                                    )}
+                                  </p>
+                                  {p.description && (
+                                    <p className="text-[11px] text-slate-500 leading-snug">{p.description}</p>
+                                  )}
+                                  {p.notes ? (
+                                    <p className="text-[11px] text-blue-700 italic mt-0.5">Note: {p.notes}</p>
+                                  ) : null}
+                                </div>
+                              </div>
+
+                              <div className="flex flex-col items-end gap-1 shrink-0">
+                                <div className="text-right">
+                                  <span
+                                    className={`block text-[10px] font-semibold ${
+                                      done ? 'text-yellow-800' : 'text-slate-500'
+                                    }`}
+                                  >
+                                    {p.status || 'Pending'}
+                                  </span>
+                                  {done && (
+                                    <span className="block text-[10px] font-mono text-slate-500">
+                                      {formatMilestoneDate(p.completedAt)}
+                                    </span>
+                                  )}
+                                </div>
+                                {files.length > 0 && (
+                                  <span className="text-[10px] font-mono text-blue-700">
+                                    {files.length} file{files.length !== 1 ? 's' : ''}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* ── FILES (lahat ng urls entries ng milestone na ito) ── */}
+                            {files.length > 0 && (
+                              <div className="mt-1.5 ml-6 space-y-1">
+                                {files.map((hit, i) => {
+                                  const { entry } = hit;
+                                  const fileName = getFileNameFromEntry(entry);
+                                  const uploadedAt = formatUploadDateTime(entry.uploadedAt);
+                                  return (
+                                    <div
+                                      key={entry._id || `${entry.url}_${i}`}
+                                      className="flex items-center justify-between gap-2 px-2 py-1 rounded bg-slate-50 border border-slate-200"
+                                    >
+                                      <div className="flex items-center gap-1.5 min-w-0">
+                                        <span className="material-symbols-outlined text-[15px] text-rose-600 shrink-0">
+                                          picture_as_pdf
+                                        </span>
+                                        <div className="min-w-0">
+                                          <p className="text-[11px] font-semibold text-slate-900 truncate" title={fileName}>
+                                            {fileName}
+                                            {i === 0 && (
+                                              <span className="ml-1 text-[9px] font-bold bg-yellow-300 text-yellow-900 px-1 py-0.5 rounded align-middle">
+                                                LATEST
+                                              </span>
+                                            )}
+                                          </p>
+                                          <p className="text-[10px] text-slate-500 truncate">
+                                            {uploadedAt || '—'}
+                                            {entry.remarks ? ` · Remarks: ${entry.remarks}` : ''}
+                                          </p>
+                                        </div>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleOpenMilestoneFile(hit)}
+                                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-600 hover:bg-blue-900 text-white text-[10px] font-semibold transition-colors shadow-sm shrink-0"
+                                      >
+                                        <span className="material-symbols-outlined text-[13px]">visibility</span>
+                                        View
+                                      </button>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                            </div>
+                          );
+                        })}
+                      </div>
                     )}
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         </div>

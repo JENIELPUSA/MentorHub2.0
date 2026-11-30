@@ -20,6 +20,8 @@ const signToken = (id, role, linkId) => {
 
 const SWITCHABLE_ROLES = ["panelist", "adviser"];
 
+
+
 // ==========================================
 //  AVATAR STORAGE HELPERS (LOCAL)
 // ==========================================
@@ -170,6 +172,414 @@ const deleteFromCloudinary = async (publicId) => {
     console.log("✅ Deleted:", result);
   } catch (err) {
     console.warn("⚠️ Failed to delete from Cloudinary:", err.message);
+  }
+};
+
+
+
+// Normalize ang pangalan para hindi maapektuhan ng:
+//  - uppercase/lowercase   ("JUAN" == "juan")
+//  - extra spaces          ("Dela  Cruz " == "dela cruz")
+//  - accents               ("Peña" == "Pena")
+//  - null / undefined      (== "")
+const normalizeName = (value) =>
+  String(value ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// ============================================================
+// ⭐ NAME MATCHING
+//    Format sa Student record: "LASTNAME, FIRSTNAME MIDDLENAME SUFFIX"
+// ============================================================
+const SUFFIXES = new Set(["JR", "SR", "II", "III", "IV"]);
+
+// Balewala ang case, spaces, tuldok, gitling, at ñ/accent sa comparison
+const key = (v) =>
+  String(v ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "");
+
+const words = (v) => String(v).trim().split(/\s+/).filter(Boolean);
+
+function matchStudentName(dbName, input) {
+  const [lastPart, ...rest] = String(dbName ?? "").split(",");
+  if (!rest.length) return { mismatches: ["name_format"], parts: null };
+
+  // "V" ay suffix lang kung "V" ang inilagay na suffix; kung hindi, middle initial ito
+  const isSuffix = (w) =>
+    SUFFIXES.has(key(w)) || (key(w) === "V" && key(input.suffix) === "V");
+
+  const lastWords = words(lastPart);
+  const givenWords = words(rest.join(" "));
+  const suffix = [...lastWords, ...givenWords].filter(isSuffix).join(" ");
+  const lastName = lastWords.filter((w) => !isSuffix(w)).join(" ");
+  const given = givenWords.filter((w) => !isSuffix(w));
+
+  const mismatches = [];
+  if (key(lastName) !== key(input.last_name)) mismatches.push("last_name");
+  if (key(suffix) !== key(input.suffix)) mismatches.push("suffix");
+
+  // Hanapin kung ilang salita ang first name; ang matitira ay middle name
+  const inputFirst = key(input.first_name);
+  const count =
+    given.findIndex(
+      (_, i) => key(given.slice(0, i + 1).join("")) === inputFirst,
+    ) + 1;
+
+  let firstName = "";
+  let middleName = "";
+
+  if (!count) {
+    mismatches.push("first_name");
+  } else {
+    firstName = given.slice(0, count).join(" ");
+    middleName = given.slice(count).join(" ");
+
+    const a = key(middleName);
+    const b = key(input.middle_name);
+
+    // Tanggapin din ang middle initial
+    const initialMatch =
+      a && b && (a.length === 1 || b.length === 1) && a[0] === b[0];
+
+    if (a !== b && !initialMatch) {
+      mismatches.push("middle_name");
+    } else if (b.length > a.length) {
+      middleName = String(input.middle_name).trim().toUpperCase();
+    }
+  }
+
+  return {
+    mismatches,
+    parts: {
+      first_name: firstName,
+      middle_name: middleName,
+      last_name: lastName,
+      suffix,
+    },
+  };
+}
+
+// ============================================================
+// ⭐ SIGNUP
+// ============================================================
+exports.signup = async (req, res) => {
+  try {
+    const {
+      first_name,
+      last_name,
+      middle_name,
+      suffix,
+      email,
+      role,
+      selectedrole,
+      departmentId,
+      groupId,
+      address,
+      password,
+      confirmPassword,
+      yearLevel,
+      course,
+      major,
+      gender,
+      birthDate,
+      contactNumber,
+      referralCode,
+      code,
+      studentID, // fallback kung ito pa ang ipinapadala ng frontend
+    } = req.body;
+
+    const defaultPassword = password || "default123";
+
+    // Validate email — ito ang magiging username
+    if (!email || !EMAIL_REGEX.test(String(email).trim())) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid email address is required.",
+      });
+    }
+
+    const usernameValue = String(email).trim().toLowerCase();
+
+    if (confirmPassword !== undefined && confirmPassword !== "") {
+      if (confirmPassword !== defaultPassword) {
+        return res.status(400).json({
+          success: false,
+          message: "Passwords do not match.",
+        });
+      }
+    }
+
+    const rawSelected = Array.isArray(selectedrole)
+      ? selectedrole
+      : selectedrole
+        ? [selectedrole]
+        : [];
+
+    const cleanSelected = [
+      ...new Set(
+        rawSelected
+          .map((r) => String(r).trim().toLowerCase())
+          .filter((r) => SWITCHABLE_ROLES.includes(r)),
+      ),
+    ];
+
+    const currentRole = String(role || "student").trim().toLowerCase();
+
+    let multiplerole = [];
+    if (SWITCHABLE_ROLES.includes(currentRole)) {
+      if (!cleanSelected.includes(currentRole)) {
+        cleanSelected.push(currentRole);
+      }
+      multiplerole = cleanSelected;
+    }
+
+    let existingStudent = null;
+    let nameParts = null;
+
+    // ============================================================
+    // ⭐ STUDENT VALIDATION — Code + Name
+    // ============================================================
+    if (currentRole === "student") {
+      const normalizedCode = String(code || studentID || "")
+        .trim()
+        .toUpperCase();
+
+      if (!normalizedCode) {
+        return res.status(400).json({
+          success: false,
+          message: "Code is required for student registration.",
+        });
+      }
+
+      existingStudent = await Student.findByCode(normalizedCode);
+
+      if (!existingStudent) {
+        return res.status(403).json({
+          success: false,
+          message:
+            "Code not found. Please contact the registrar or your administrator.",
+        });
+      }
+
+      // ── Name matching: hahatiin muna ang "name" bago i-compare ──
+      const { mismatches, parts } = matchStudentName(existingStudent.name, {
+        first_name,
+        last_name,
+        middle_name,
+        suffix,
+      });
+
+      if (mismatches.length > 0) {
+        // Log sa server lang kung anong field ang mali (huwag ibunyag sa client)
+        console.warn(
+          `⚠️ Student name mismatch for ${normalizedCode}:`,
+          mismatches,
+        );
+
+        return res.status(403).json({
+          success: false,
+          message:
+            "The name you entered does not match our records for this Code. Please check your first name, middle name, last name, and suffix.",
+        });
+      }
+
+      nameParts = parts;
+
+      // Iwasan ang double registration ng parehong student
+      if (existingStudent.userId) {
+        return res.status(409).json({
+          success: false,
+          message: "This Code is already linked to an account.",
+        });
+      }
+    }
+
+    // ⭐ Default avatar
+    let avatarData = { url: "", public_id: "" };
+
+    if (req.file) {
+      const validation = validateAvatarFile(req.file);
+      if (!validation.valid) {
+        return res.status(400).json({
+          success: false,
+          message: validation.message,
+        });
+      }
+
+      try {
+        const saved = saveAvatarToDisk(
+          req.file.buffer,
+          usernameValue || "new",
+          req.file.originalname,
+        );
+        avatarData = {
+          url: saved.url,
+          public_id: saved.filename,
+        };
+      } catch (err) {
+        console.error("⚠️ Avatar save failed:", err.message);
+      }
+    }
+
+    // ⭐ CREATE USER — username = email na inilagay sa form
+    //    Kapag student, gamitin ang data mula sa Student record
+    const newUser = new UserLogin({
+      avatar: avatarData,
+      first_name: nameParts?.first_name || first_name || "",
+      last_name: nameParts?.last_name || last_name || "",
+      middle_name: nameParts ? nameParts.middle_name : middle_name || "",
+      suffix: nameParts ? nameParts.suffix : suffix || "",
+      username: usernameValue,
+
+      // ── Password fields ──
+      password: defaultPassword,
+      actualpassword: defaultPassword,
+      confirmPassword: confirmPassword || defaultPassword,
+
+      role: currentRole,
+      multiplerole,
+
+      departmentId: existingStudent?.departmentId || departmentId || null,
+      groupId: groupId || null,
+      yearLevel: existingStudent?.year || yearLevel || null,
+      course: existingStudent?.course || course || null,
+      major: major || null,
+      address: address || null,
+      gender: existingStudent?.sex || gender || null,
+      birthDate: birthDate || null,
+      contactNumber: existingStudent?.cpNos || contactNumber || null,
+
+      isActive: true,
+      isVerified: false,
+      status: "Active",
+      theme: "light",
+
+      referralCode: null,
+      referredBy: referralCode || null,
+    });
+
+    await newUser.save();
+
+    // ============================================================
+    // ⭐ ATOMIC LINK: i-claim ang Student record
+    //    Kung may nauna nang nag-claim (race condition),
+    //    i-delete ang bagong user at ibalik ang error.
+    // ============================================================
+    if (existingStudent) {
+      let linked;
+      try {
+        linked = await Student.findOneAndUpdate(
+          { _id: existingStudent._id, userId: null },
+          { userId: newUser._id },
+          { new: true },
+        );
+      } catch (err) {
+        // Huwag mag-iwan ng user na walang naka-link na student
+        await UserLogin.deleteOne({ _id: newUser._id });
+        throw err;
+      }
+
+      if (!linked) {
+        await UserLogin.deleteOne({ _id: newUser._id });
+        return res.status(409).json({
+          success: false,
+          message: "This Code is already linked to an account.",
+        });
+      }
+    }
+
+    // ============================================================
+    // ⭐ FIRE-AND-FORGET EMAIL
+    //    Student: gamitin ang email sa Student record
+    //    Walang email sa record o hindi student: gamitin ang inilagay
+    // ============================================================
+    const studentEmail = String(existingStudent?.email || "")
+      .trim()
+      .toLowerCase();
+
+    const recipientEmail = EMAIL_REGEX.test(studentEmail)
+      ? studentEmail
+      : usernameValue;
+
+    const emailText = `
+Welcome, ${newUser.first_name || usernameValue}!
+
+Your account has been created successfully.
+
+🔐 Your Login Credentials:
+Username: ${usernameValue}
+Your Default Password is: ${defaultPassword}
+
+⚠️ Please Change your preferred Password after logging in.`;
+
+    setImmediate(() => {
+      sendEmail({
+        email: recipientEmail,
+        subject: "Your Account Credentials",
+        text: emailText,
+      }).catch((emailErr) => {
+        console.error("❌ Email sending failed (background):", emailErr);
+      });
+    });
+
+    // ⭐ RESPONSE — sanitize bago i-return
+    const userResponse = newUser.toObject();
+
+    delete userResponse.password;
+    delete userResponse.actualpassword;
+    delete userResponse.confirmPassword;
+    delete userResponse.passwordResetToken;
+    delete userResponse.passwordResetTokenExpires;
+    delete userResponse.__v;
+
+    // Itago ang bahagi ng email, hal. ju***@gmail.com
+    const maskedEmail = recipientEmail.replace(/^(.{1,2})[^@]*/, "$1***");
+
+    return res.status(201).json({
+      success: true,
+      status: "Success",
+      message: `Account created successfully. Credentials will be sent to ${maskedEmail} shortly.`,
+      data: {
+        user: userResponse,
+        role: currentRole,
+        multiplerole: newUser.multiplerole,
+        referralCode: newUser.referralCode,
+      },
+    });
+  } catch (error) {
+    console.error("❌ Signup failed:", error);
+
+    if (error.code === 11000) {
+      const field = Object.keys(error.keyPattern || {})[0] || "field";
+      return res.status(409).json({
+        success: false,
+        message:
+          field === "username"
+            ? "This email is already registered. Please use a different email."
+            : `This ${field} is already taken. Please choose another.`,
+      });
+    }
+
+    if (error.name === "ValidationError") {
+      const fields = Object.keys(error.errors);
+      return res.status(400).json({
+        success: false,
+        message: error.message,
+        fields,
+      });
+    }
+
+    return res.status(500).json({
+      success: false,
+      message: error.message || "Internal Server Error",
+    });
   }
 };
 
@@ -358,223 +768,6 @@ exports.removeAvatar = AsyncErrorHandler(async (req, res, next) => {
     });
   }
 });
-
-exports.signup = async (req, res) => {
-  try {
-    const {
-      first_name,
-      last_name,
-      middle_name,
-      suffix,
-      email,
-      role,
-      selectedrole,
-      departmentId,
-      groupId,
-      address,
-      password,
-      confirmPassword,
-      yearLevel,
-      course,
-      major,
-      gender,
-      birthDate,
-      contactNumber,
-      referralCode,
-    } = req.body;
-
-    const defaultPassword = password || "default123";
-
-    console.log("Req.body", req.body);
-
-    // ✅ Validate email — ito ang magiging username at recipient
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return res.status(400).json({
-        success: false,
-        message: "A valid email address is required.",
-      });
-    }
-
-    // ✅ Ito ang value na ise-save sa `username` field
-    const usernameValue = String(email).trim().toLowerCase();
-
-    if (confirmPassword !== undefined && confirmPassword !== "") {
-      if (confirmPassword !== defaultPassword) {
-        return res.status(400).json({
-          success: false,
-          message: "Passwords do not match.",
-        });
-      }
-    }
-
-    const rawSelected = Array.isArray(selectedrole)
-      ? selectedrole
-      : selectedrole
-        ? [selectedrole]
-        : [];
-
-    const cleanSelected = [
-      ...new Set(
-        rawSelected
-          .map((r) => String(r).trim().toLowerCase())
-          .filter((r) => SWITCHABLE_ROLES.includes(r)),
-      ),
-    ];
-
-    const currentRole = (role || "student").toLowerCase();
-
-    let multiplerole = [];
-    if (SWITCHABLE_ROLES.includes(currentRole)) {
-      if (!cleanSelected.includes(currentRole)) {
-        cleanSelected.push(currentRole);
-      }
-      multiplerole = cleanSelected;
-    }
-
-    // ⭐ Default avatar
-    let avatarData = { url: "", public_id: "" };
-
-    if (req.file) {
-      const validation = validateAvatarFile(req.file);
-      if (!validation.valid) {
-        return res.status(400).json({
-          success: false,
-          message: validation.message,
-        });
-      }
-
-      try {
-        const saved = saveAvatarToDisk(
-          req.file.buffer,
-          usernameValue || "new",   // ✅ gamitin ang email-based username
-          req.file.originalname,
-        );
-        avatarData = {
-          url: saved.url,
-          public_id: saved.filename,
-        };
-      } catch (err) {
-        console.error("⚠️ Avatar save failed:", err.message);
-      }
-    }
-
-    // ⭐ CREATE USER — username = email address
-    //    ⚠️ IMPORTANT: `actualpassword` is set here EXPLICITLY
-    //    before validation runs, so `required: true` in schema won't fail.
-    //    The pre("save") hook will also copy it (plaintext) before hashing.
-    const newUser = new UserLogin({
-      avatar: avatarData,
-      first_name: first_name || "",
-      last_name: last_name || "",
-      middle_name: middle_name || "",
-      suffix: suffix || "",
-      username: usernameValue,     // ✅ "xxxx@gmail.com"
-
-      // ── Password fields ──
-      password: defaultPassword,          // 🔑 plaintext for now — hook will hash it
-      actualpassword: defaultPassword,    // 🔑 plaintext copy for admin view
-      confirmPassword: confirmPassword || defaultPassword,
-
-      role: currentRole,
-      multiplerole,
-
-      departmentId: departmentId || null,
-      groupId: groupId || null,
-      yearLevel: yearLevel || null,
-      course: course || null,
-      major: major || null,
-      address: address || null,
-      gender: gender || null,
-      birthDate: birthDate || null,
-      contactNumber: contactNumber || null,
-
-      isActive: true,
-      isVerified: false,
-      status: "Active",
-      theme: "light",
-
-      referralCode: null,
-      referredBy: referralCode || null,
-    });
-
-    await newUser.save();
-
-    // ============================================================
-    // ⭐ FIRE-AND-FORGET EMAIL
-    // ============================================================
-    const emailText = `
-Welcome, ${first_name || usernameValue}!
-
-Your account has been created successfully.
-
-🔐 Your Login Credentials:
-Username: ${usernameValue}
-Your Default Password is: ${defaultPassword}
-
-⚠️ Please Change your preferred Password after logging in.`;
-
-    setImmediate(() => {
-      sendEmail({
-        email: usernameValue,   // ✅ "xxxx@gmail.com" — same value, recipient
-        subject: "Your Account Credentials",
-        text: emailText,
-      }).catch((emailErr) => {
-        console.error("❌ Email sending failed (background):", emailErr);
-      });
-    });
-
-    // ⭐ RESPONSE AGAD — sanitize bago i-return
-    const userResponse = newUser.toObject();
-
-    // 🔒 Never leak these in API responses
-    delete userResponse.password;
-    delete userResponse.actualpassword;       // ⬅️ added
-    delete userResponse.confirmPassword;
-    delete userResponse.passwordResetToken;
-    delete userResponse.passwordResetTokenExpires;
-    delete userResponse.__v;
-
-    return res.status(201).json({
-      success: true,
-      status: "Success",
-      message:
-        "Account created successfully. Credentials will be sent to your email shortly.",
-      data: {
-        user: userResponse,
-        role: currentRole,
-        multiplerole: newUser.multiplerole,
-        referralCode: newUser.referralCode,
-      },
-    });
-  } catch (error) {
-    console.error("❌ Signup failed:", error);
-
-    if (error.code === 11000) {
-      const field = Object.keys(error.keyPattern || {})[0] || "field";
-      return res.status(409).json({
-        success: false,
-        message:
-          field === "username"
-            ? "This email is already registered. Please use a different email."
-            : `This ${field} is already taken. Please choose another.`,
-      });
-    }
-
-    if (error.name === "ValidationError") {
-      const fields = Object.keys(error.errors);
-      return res.status(400).json({
-        success: false,
-        message: error.message,
-        fields,
-      });
-    }
-
-    return res.status(500).json({
-      success: false,
-      message: error.message || "Internal Server Error",
-    });
-  }
-};
 
 // ==========================================
 // UPDATE USER — admin update

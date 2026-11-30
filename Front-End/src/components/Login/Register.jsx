@@ -14,14 +14,20 @@ import {
     FaUserPlus,
     FaGift,
     FaUserGraduate,
-    FaUserTag
+    FaUserTag,
+    FaIdCard // ⬅️ NEW
 } from "react-icons/fa";
+
+// Ang public Register page ay para sa STUDENT lang.
+// Kapag student, kailangan ang Code.
+const REGISTER_ROLE = "student";
 
 function Register() {
     const [searchParams] = useSearchParams();
     const navigate = useNavigate();
     const { AddUser } = useContext(UserDisplayContext) || {};
     const [formData, setFormData] = useState({
+        code: "", // ⬅️ dating studentID
         firstName: "",
         middleName: "",
         lastName: "",
@@ -35,6 +41,8 @@ function Register() {
     const [loading, setLoading] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
     const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+
+    const isStudent = REGISTER_ROLE === "student";
 
     useEffect(() => {
         const refCode = searchParams.get('ref') || searchParams.get('referralCode') || '';
@@ -53,7 +61,8 @@ function Register() {
         const { name, value } = e.target;
         setFormData(prev => ({
             ...prev,
-            [name]: value
+            // Code: laging uppercase (tugma sa Student schema)
+            [name]: name === "code" ? value.toUpperCase() : value
         }));
     };
 
@@ -70,10 +79,16 @@ function Register() {
     let strengthColor = "bg-red-500";
     if (strength > 50) strengthColor = "bg-yellow-500";
     if (strength > 75) strengthColor = "bg-green-500";
+
     const handleSubmit = async (e) => {
         e.preventDefault();
 
         // Validation
+        if (isStudent && !formData.code.trim()) {
+            toast.warning("Code is required for student registration");
+            return;
+        }
+
         if (!formData.firstName || !formData.lastName || !formData.email || !formData.password) {
             toast.warning("Please fill in all required fields (*)");
             return;
@@ -97,29 +112,40 @@ function Register() {
         setLoading(true);
 
         const payload = {
+            role: REGISTER_ROLE, // ⬅️ NEW
+            // Ang backend ay naghahanap pa rin ng "studentID", kaya dito ina-map ang Code
+            studentID: isStudent ? formData.code.trim().toUpperCase() : null,
             first_name: formData.firstName.trim(),
             middle_name: formData.middleName.trim() || null,
             last_name: formData.lastName.trim(),
             suffix: formData.suffix || null,
             email: formData.email.trim(),
             password: formData.password,
+            confirmPassword: formData.confirmPassword,
             referralCode: formData.referralCode || null
         };
 
         try {
             if (AddUser) {
-                await AddUser(payload);
+                const result = await AddUser(payload);
+
+                // ⬅️ FIX: ang AddUser ay nagre-return ng { success, error }, hindi nagta-throw
+                if (!result?.success) {
+                    toast.error(result?.error || "Registration failed. Please try again.");
+                    return;
+                }
+
                 toast.success("🎉 Registration successful! Please check your email.");
                 setTimeout(() => navigate("/login"), 3000);
             } else {
                 // Fallback: Direct API call kung walang AddUser
                 const response = await axios.post(
-                    `${import.meta.env.VITE_REACT_APP_BACKEND_BASEURL}/api/v1/auth/register`,
+                    `${import.meta.env.VITE_REACT_APP_BACKEND_BASEURL}/api/v1/authentication/signup`,
                     payload,
                     { headers: { "Content-Type": "application/json" } }
                 );
 
-                if (response.data.status === "Success") {
+                if (response.data?.success === true || response.data?.status === "Success") {
                     toast.success("🎉 Registration successful! Please check your email.");
                     setTimeout(() => navigate("/login"), 3000);
                 } else {
@@ -187,6 +213,32 @@ function Register() {
                     </div>
 
                     <form onSubmit={handleSubmit}>
+                        {/* Code (required kapag student) */}
+                        {isStudent && (
+                            <div className="mb-3">
+                                <label htmlFor="code" className="block text-xs font-medium text-gray-700 mb-1">
+                                    Code *
+                                </label>
+                                <div className="relative">
+                                    <input
+                                        type="text"
+                                        name="code"
+                                        id="code"
+                                        value={formData.code}
+                                        onChange={handleChange}
+                                        placeholder="e.g. 2024-0001"
+                                        autoComplete="off"
+                                        className="w-full px-3 py-2 pl-8 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all duration-200 text-sm uppercase"
+                                        required
+                                    />
+                                    <FaIdCard className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 text-xs" />
+                                </div>
+                                <p className="text-[10px] text-gray-400 mt-0.5">
+                                    Only students listed in the registrar's records can register.
+                                </p>
+                            </div>
+                        )}
+
                         {/* First Name & Middle Name - 2 columns */}
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
                             <div>

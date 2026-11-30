@@ -3,9 +3,6 @@ const Comment = require("../Models/CommentSchema");
 const ProposedTitle = require("../Models/ProposedTitle");
 const mongoose = require("mongoose");
 
-// ============================================================
-// CONSTANTS
-// ============================================================
 const VALID_ANNOTATION_TYPES = [
     "highlight",
     "comment",
@@ -45,9 +42,6 @@ const USER_POPULATE = "first_name last_name id_number profilePicture role";
 const PROCEEDINGS_TYPE = "proceedings";
 const NON_PROCEEDINGS_FILTER = { annotationType: { $ne: PROCEEDINGS_TYPE } };
 
-// ============================================================
-// HELPERS
-// ============================================================
 const getAuthUserId = (req) => {
     const uid = req.user?._id || req.user?.linkId || req.user?.id;
     if (!uid) throw new Error("Authenticated user ID not found on request");
@@ -110,9 +104,6 @@ const normalizeColor = (color) => {
     return LEGACY_MAP[color?.toLowerCase()] || "#fbbf24";
 };
 
-// ============================================================
-// Find ProposedTitle by EITHER _id OR titleUrlTracking._id
-// ============================================================
 const findProposedTitleByTrackingId = async (id) => {
     if (!id) return null;
     if (!mongoose.Types.ObjectId.isValid(id)) return null;
@@ -124,9 +115,6 @@ const findProposedTitleByTrackingId = async (id) => {
     );
 };
 
-// ============================================================
-// Get LATEST tracking entry (latest URL/version)
-// ============================================================
 const getLatestTracking = (proposedTitle) => {
     if (!proposedTitle?.titleUrlTracking?.length) return null;
 
@@ -135,9 +123,6 @@ const getLatestTracking = (proposedTitle) => {
     )[0];
 };
 
-// ============================================================
-// ✅ Standardized error response
-// ============================================================
 const errorResponse = (res, status, message, extra = {}) => {
     return res.status(status).json({
         status: false,
@@ -146,9 +131,6 @@ const errorResponse = (res, status, message, extra = {}) => {
     });
 };
 
-// ============================================================
-// ✅ Centralized error handler
-// ============================================================
 const handleControllerError = (error, res, controllerName = "controller") => {
     console.error(`❌ ${controllerName} error:`, error);
     if (error.stack) console.error("   Stack:", error.stack);
@@ -186,9 +168,50 @@ const handleControllerError = (error, res, controllerName = "controller") => {
     );
 };
 
-// ============================================================
-// CREATE COMMENT
-// ============================================================
+async function resolveCommentTarget(id) {
+    if (!id || !mongoose.Types.ObjectId.isValid(String(id))) return null;
+    const idStr = String(id);
+    const oid = new mongoose.Types.ObjectId(idStr);
+
+    // Isang query lang — hindi na umaasa sa findProposedTitleByTrackingId
+    // (na posibleng nagthro-throw ng 404 imbes na mag-return ng null)
+    const proposedTitle = await ProposedTitle.findOne({
+        $or: [
+            { _id: oid },
+            { "titleUrlTracking._id": oid },
+            { "titleUrlTracking.urls._id": oid },
+        ],
+    });
+
+    console.log("[resolveCommentTarget]", idStr, "→", proposedTitle ? proposedTitle._id : "NOT FOUND");
+    if (!proposedTitle) return null;
+
+    const trackingList = proposedTitle.titleUrlTracking || [];
+
+    // 1) url-specific (titleUrlTracking.urls._id)
+    for (const tracking of trackingList) {
+        const urlEntry = (tracking.urls || []).find((u) => String(u._id) === idStr);
+        if (urlEntry) {
+            return { proposedTitle, tracking, urlEntry, matchedBy: "url" };
+        }
+    }
+
+    // 2) tracking-specific (titleUrlTracking._id)
+    const exactTracking = trackingList.find((t) => String(t._id) === idStr);
+    if (exactTracking) {
+        return { proposedTitle, tracking: exactTracking, urlEntry: null, matchedBy: "tracking" };
+    }
+
+    // 3) ProposedTitle _id → latest tracking
+    return {
+        proposedTitle,
+        tracking: getLatestTracking(proposedTitle),
+        urlEntry: null,
+        matchedBy: "proposedTitle",
+    };
+}
+
+
 exports.createComment = AsyncErrorHandler(async (req, res) => {
     try {
         const {
@@ -213,25 +236,39 @@ exports.createComment = AsyncErrorHandler(async (req, res) => {
         if (!text || !String(text).trim()) {
             return errorResponse(res, 400, "text is required");
         }
+        if (!mongoose.Types.ObjectId.isValid(String(proposedTitleId))) {
+            return errorResponse(res, 400, "Invalid proposedTitleId");
+        }
 
-        const proposedTitle = await findProposedTitleByTrackingId(proposedTitleId);
-        if (!proposedTitle) {
+        // ✅ NEW: resolve via tracking id OR urls._id
+        const target = await resolveCommentTarget(proposedTitleId);
+        if (!target) {
             return errorResponse(
                 res,
                 404,
-                `Proposed title not found for ID: ${proposedTitleId}`
+                `Proposed title / tracking / url not found for ID: ${proposedTitleId}`
             );
         }
 
-        const latestTracking = getLatestTracking(proposedTitle);
+        const { proposedTitle, tracking: targetTracking, matchedBy } = target;
 
-        if (!latestTracking) {
+        if (!targetTracking) {
             return errorResponse(
                 res,
                 400,
                 "No titleUrlTracking entries found — cannot save comment"
             );
         }
+
+        // ✅ Laging may specific file ang comment.
+        // Kung tracking/proposedTitle _id ang pinasa, gamitin ang file na
+        // katugma ng tracking.url (latest), o ang huling upload.
+        const trackingUrls = targetTracking.urls || [];
+        const urlEntry =
+            target.urlEntry ||
+            trackingUrls.find((u) => u.url === targetTracking.url) ||
+            trackingUrls[trackingUrls.length - 1] ||
+            null;
 
         if (annotationType && !VALID_ANNOTATION_TYPES.includes(annotationType)) {
             return errorResponse(
@@ -289,7 +326,9 @@ exports.createComment = AsyncErrorHandler(async (req, res) => {
         }
 
         const comment = await Comment.create({
-            proposedTitleId: latestTracking._id,
+            // ✅ Kapareho ng ID na pinasa (urls._id o tracking _id)
+            //    para tumugma sa exact-match filter ng getCommentsByProposedTitle
+            proposedTitleId: target.urlEntry ? target.urlEntry._id : targetTracking._id,
             parentProposedTitleId: proposedTitle._id,
             userId,
             text: String(text).trim(),
@@ -304,8 +343,10 @@ exports.createComment = AsyncErrorHandler(async (req, res) => {
             severity: severity || "minor",
             authorRole: authorRole || null,
             parentCommentId: sanitizedParentId,
-            documentTrackingId: latestTracking._id,
-            documentUrl: latestTracking.url,
+            documentTrackingId: targetTracking._id,
+            // ✅ kung url-specific, yung url na yun ang document
+            documentUrl: urlEntry ? urlEntry.url : targetTracking.url,
+            documentUrlId: urlEntry ? urlEntry._id : null, // ⚠️ idagdag sa Comment schema
         });
 
         // Skip "Revision" status update if it's a proceedings entry
@@ -316,7 +357,7 @@ exports.createComment = AsyncErrorHandler(async (req, res) => {
             const isProceedingsEntry = annotationType === PROCEEDINGS_TYPE;
 
             const matchedTracking = (proposedTitle.titleUrlTracking || []).find(
-                (t) => String(t._id) === String(latestTracking._id)
+                (t) => String(t._id) === String(targetTracking._id)
             );
 
             const shouldBecomeRevision =
@@ -340,7 +381,7 @@ exports.createComment = AsyncErrorHandler(async (req, res) => {
                     statusUpdated = true;
 
                     console.log(
-                        `✅ Comment on tracking ${latestTracking._id} → ProposedTitle ${proposedTitle._id} status set to "Revision"`
+                        `✅ Comment on ${matchedBy} ${proposedTitleId} → ProposedTitle ${proposedTitle._id} status set to "Revision"`
                     );
 
                     const io = req.app.get("io");
@@ -350,7 +391,8 @@ exports.createComment = AsyncErrorHandler(async (req, res) => {
                             status: "Revision",
                             reason: "New mentor comment requires student rework",
                             triggeredByCommentId: comment._id,
-                            trackingId: latestTracking._id,
+                            trackingId: targetTracking._id,
+                            urlId: urlEntry ? urlEntry._id : null,
                         });
                     }
                 }
@@ -377,11 +419,108 @@ exports.createComment = AsyncErrorHandler(async (req, res) => {
             data: populatedComment,
             proposedTitleStatus: proposedTitle.status,
             statusUpdated,
+            matchedBy, // "proposedTitle" | "tracking" | "url"
         });
     } catch (error) {
         return handleControllerError(error, res, "createComment");
     }
 });
+
+exports.getCommentsByProposedTitle = AsyncErrorHandler(async (req, res) => {
+    try {
+        const { proposedTitleId } = req.params;
+
+        console.log("🔍 Fetching comments for:", proposedTitleId);
+
+        const page = Math.max(1, parseInt(req.query.page) || 1);
+        const limit = Math.min(1000, Math.max(1, parseInt(req.query.limit) || 200));
+        const skip = (page - 1) * limit;
+
+        if (!mongoose.Types.ObjectId.isValid(proposedTitleId)) {
+            return errorResponse(res, 400, "Invalid proposedTitleId format");
+        }
+
+        // ✅ Same logic sa createComment
+        const target = await resolveCommentTarget(proposedTitleId);
+        if (!target) {
+            return errorResponse(
+                res,
+                404,
+                `Proposed title / tracking / url not found for ID: ${proposedTitleId}`
+            );
+        }
+
+        const { tracking: targetTracking, urlEntry, matchedBy } = target;
+
+        if (!targetTracking) {
+            return errorResponse(
+                res,
+                400,
+                "No titleUrlTracking entries found for this proposed title"
+            );
+        }
+
+        // ✅ Base filter — EXACT match lang sa Comment.proposedTitleId
+        //    urls._id ang pinasa      → comments ng file na yun lang
+        //    tracking _id ang pinasa  → comments na naka-save sa tracking _id
+        //    ProposedTitle _id        → comments ng latest tracking
+        const commentKey = urlEntry ? urlEntry._id : targetTracking._id;
+        const filter = { proposedTitleId: commentKey };
+
+        // Optional filters (opt-in lang)
+        if (req.query.onlyProceedings === "true") {
+            filter.annotationType = PROCEEDINGS_TYPE;
+        } else if (req.query.excludeProceedings === "true") {
+            filter.annotationType = { $ne: PROCEEDINGS_TYPE };
+        }
+
+        if (req.query.pageNumber) {
+            const p = parseInt(req.query.pageNumber);
+            if (Number.isFinite(p) && p >= 1) filter.pageNumber = p;
+        }
+        if (req.query.annotationType) {
+            filter.annotationType = req.query.annotationType;
+        }
+        if (req.query.onlyUnresolved === "true") {
+            filter.isResolved = false;
+        }
+        if (req.query.includeReplies === "false") {
+            filter.parentCommentId = null;
+        }
+
+        console.log(`📋 [${matchedBy}] Query filter:`, JSON.stringify(filter));
+
+        const [comments, totalCount] = await Promise.all([
+            Comment.find(filter)
+                .populate("userId", USER_POPULATE)
+                .sort({ pageNumber: 1, createdAt: 1 })
+                .skip(skip)
+                .limit(limit)
+                .lean(),
+            Comment.countDocuments(filter),
+        ]);
+
+        const totalPages = Math.ceil(totalCount / limit);
+
+        console.log(`✅ Found ${comments.length} comments (${totalCount} total)`);
+
+        return res.status(200).json({
+            status: "success",
+            currentPage: page,
+            totalPages,
+            totalCount,
+            results: comments.length,
+            matchedBy, // "proposedTitle" | "tracking" | "url"
+            trackingId: targetTracking._id,
+            urlId: urlEntry ? urlEntry._id : null,
+            documentUrl: urlEntry ? urlEntry.url : targetTracking.url,
+            data: comments,
+        });
+    } catch (error) {
+        return handleControllerError(error, res, "getCommentsByProposedTitle");
+    }
+});
+
 
 // ============================================================
 // BULK CREATE
@@ -457,95 +596,6 @@ exports.bulkCreateComments = AsyncErrorHandler(async (req, res) => {
     }
 });
 
-// ============================================================
-// GET COMMENTS BY PROPOSED TITLE (paginated)
-// INCLUDE proceedings by default — frontend ang mag-se-separate
-// ============================================================
-exports.getCommentsByProposedTitle = AsyncErrorHandler(async (req, res) => {
-    try {
-        const { proposedTitleId } = req.params;
-
-        console.log("🔍 Fetching comments for:", proposedTitleId);
-
-        const page = Math.max(1, parseInt(req.query.page) || 1);
-        const limit = Math.min(1000, Math.max(1, parseInt(req.query.limit) || 200)); // higher default
-        const skip = (page - 1) * limit;
-
-        if (!mongoose.Types.ObjectId.isValid(proposedTitleId)) {
-            return errorResponse(res, 400, "Invalid proposedTitleId format");
-        }
-
-        const proposedTitle = await findProposedTitleByTrackingId(proposedTitleId);
-        if (!proposedTitle) {
-            return errorResponse(
-                res,
-                404,
-                `Proposed title not found for ID: ${proposedTitleId}`
-            );
-        }
-
-        const latestTracking = getLatestTracking(proposedTitle);
-        if (!latestTracking) {
-            return errorResponse(
-                res,
-                400,
-                "No titleUrlTracking entries found for this proposed title"
-            );
-        }
-
-        // Base filter — INCLUDE LAHAT by default
-        const filter = { proposedTitleId: latestTracking._id };
-
-        // Optional filters (opt-in lang)
-        if (req.query.onlyProceedings === "true") {
-            filter.annotationType = PROCEEDINGS_TYPE;
-        } else if (req.query.excludeProceedings === "true") {
-            filter.annotationType = { $ne: PROCEEDINGS_TYPE };
-        }
-        // Walang query → include LAHAT (feedback + proceedings)
-
-        if (req.query.pageNumber) {
-            const p = parseInt(req.query.pageNumber);
-            if (Number.isFinite(p) && p >= 1) filter.pageNumber = p;
-        }
-        if (req.query.annotationType) {
-            filter.annotationType = req.query.annotationType;
-        }
-        if (req.query.onlyUnresolved === "true") {
-            filter.isResolved = false;
-        }
-        if (req.query.includeReplies === "false") {
-            filter.parentCommentId = null;
-        }
-
-        console.log("📋 Query filter:", JSON.stringify(filter));
-
-        const [comments, totalCount] = await Promise.all([
-            Comment.find(filter)
-                .populate("userId", USER_POPULATE)
-                .sort({ pageNumber: 1, createdAt: 1 })
-                .skip(skip)
-                .limit(limit)
-                .lean(),
-            Comment.countDocuments(filter),
-        ]);
-
-        const totalPages = Math.ceil(totalCount / limit);
-
-        console.log(`✅ Found ${comments.length} comments (${totalCount} total)`);
-
-        return res.status(200).json({
-            status: "success",
-            currentPage: page,
-            totalPages,
-            totalCount,
-            results: comments.length,
-            data: comments,
-        });
-    } catch (error) {
-        return handleControllerError(error, res, "getCommentsByProposedTitle");
-    }
-});
 
 // ============================================================
 // GET PROCEEDINGS ONLY

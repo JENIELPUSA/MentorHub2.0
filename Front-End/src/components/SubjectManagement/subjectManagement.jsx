@@ -42,12 +42,24 @@ const FORMAT_TYPE_COLORS = {
     default: { bg: 'bg-blue-100', text: 'text-blue-700', border: 'border-blue-200', icon: 'text-blue-600', solid: 'bg-blue-900' },
 };
 
+// ==================== FOLDER ACCENT COLORS ====================
+const FOLDER_COLORS = [
+    { tab: 'bg-amber-400',    body: 'bg-amber-100',    border: 'border-amber-300',    text: 'text-amber-900',    icon: 'text-amber-600' },
+    { tab: 'bg-sky-400',      body: 'bg-sky-100',      border: 'border-sky-300',      text: 'text-sky-900',      icon: 'text-sky-600' },
+    { tab: 'bg-emerald-400',  body: 'bg-emerald-100',  border: 'border-emerald-300',  text: 'text-emerald-900',  icon: 'text-emerald-600' },
+    { tab: 'bg-violet-400',   body: 'bg-violet-100',   border: 'border-violet-300',   text: 'text-violet-900',   icon: 'text-violet-600' },
+    { tab: 'bg-rose-400',     body: 'bg-rose-100',     border: 'border-rose-300',     text: 'text-rose-900',     icon: 'text-rose-600' },
+    { tab: 'bg-indigo-400',   body: 'bg-indigo-100',   border: 'border-indigo-300',   text: 'text-indigo-900',   icon: 'text-indigo-600' },
+    { tab: 'bg-teal-400',     body: 'bg-teal-100',     border: 'border-teal-300',     text: 'text-teal-900',     icon: 'text-teal-600' },
+    { tab: 'bg-orange-400',   body: 'bg-orange-100',   border: 'border-orange-300',   text: 'text-orange-900',   icon: 'text-orange-600' },
+];
+
 // ==================== SEMESTER OPTIONS ====================
 const SEMESTER_OPTIONS = ['1st Semester', '2nd Semester'];
 
 // ==================== YEAR OPTIONS ====================
 const getYearOptions = (count = 15) => {
-    const startYear = 2025; // ✅ Simula sa 2025 pataas
+    const startYear = 2025;
     return Array.from({ length: count }, (_, i) => startYear + i);
 };
 
@@ -59,10 +71,8 @@ const EditSubjectModal = ({
     onSubmit,
     isLoading,
 }) => {
-    // Parse existing title into semester/year components
     const parseTitle = (title) => {
         if (!title) return { semester: '', yearFrom: '', yearTo: '' };
-        // Match pattern: SY-YYYY-YYYY (Semester)
         const match = title.match(/^SY-(\d{4})-(\d{4})\s*\((.+)\)$/);
         if (match) {
             return {
@@ -71,7 +81,6 @@ const EditSubjectModal = ({
                 yearTo: match[2] || '',
             };
         }
-        // Fallback — put entire title in semester field
         return { semester: title, yearFrom: '', yearTo: '' };
     };
 
@@ -81,7 +90,6 @@ const EditSubjectModal = ({
     const [yearTo, setYearTo] = useState(initial.yearTo);
     const [error, setError] = useState('');
 
-    // Re-sync when modal opens with different subject
     useEffect(() => {
         if (isOpen && subject) {
             const parsed = parseTitle(subject.title);
@@ -106,14 +114,13 @@ const EditSubjectModal = ({
         if (semester && yearFrom && yearTo) {
             return `SY-${yearFrom}-${yearTo} (${semester})`;
         }
-        return semester; // fallback
+        return semester;
     };
 
     const handleSubmit = (e) => {
         e.preventDefault();
         setError('');
 
-        // If fields are filled, validate semester/year
         if (yearFrom || yearTo) {
             if (!semester) { setError('Please select a semester.'); return; }
             if (!yearFrom) { setError('Please select Year From.'); return; }
@@ -134,32 +141,33 @@ const EditSubjectModal = ({
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-blue-950/60 backdrop-blur-sm animate-fadeIn">
-            <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-blue-200 relative max-h-[90vh] overflow-y-auto">
-                <button
-                    onClick={onClose}
-                    className="absolute top-4 right-4 p-2 text-blue-400 hover:text-blue-700 hover:bg-blue-50 rounded-xl transition"
-                >
-                    <X className="w-5 h-5" />
-                </button>
-
-                <div className="flex items-center gap-2 pb-3 border-b border-blue-100 mb-4">
-                    <div className="p-1.5 bg-blue-900 text-yellow-300 rounded-lg">
-                        <GraduationCap className="w-4 h-4" />
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-[fadeIn_0.15s_ease-out]">
+            <div className="bg-white rounded-xl max-w-md w-full shadow-xl border border-slate-200 relative max-h-[90vh] overflow-y-auto animate-[slideUp_0.2s_ease-out]">
+                <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+                    <div className="flex items-center gap-2.5">
+                        <div className="p-1.5 bg-slate-900 text-white rounded-md">
+                            <GraduationCap className="w-4 h-4" />
+                        </div>
+                        <div>
+                            <h3 className="text-sm font-semibold text-slate-900">Edit Semester</h3>
+                            <p className="text-[11px] text-slate-500 mt-0.5">Pumili ng semester at school year</p>
+                        </div>
                     </div>
-                    <div>
-                        <p className="text-sm font-bold text-blue-950">Edit Semester</p>
-                        <p className="text-[10px] text-blue-600">Pumili ng semester at school year</p>
-                    </div>
+                    <button
+                        onClick={onClose}
+                        className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-md transition"
+                    >
+                        <X className="w-4 h-4" />
+                    </button>
                 </div>
 
-                <form onSubmit={handleSubmit} className="space-y-3">
+                <form onSubmit={handleSubmit} className="p-5 space-y-3">
                     <div>
-                        <label className="block text-xs font-semibold text-blue-800 mb-1.5">Semester</label>
+                        <label className="block text-[11px] font-semibold text-slate-600 mb-1.5 uppercase tracking-wider">Semester</label>
                         <select
                             value={semester}
                             onChange={(e) => setSemester(e.target.value)}
-                            className="w-full px-3 py-2 bg-blue-50 border border-blue-200 rounded-xl text-sm text-blue-900 outline-none focus:ring-2 focus:ring-yellow-400 focus:border-yellow-400"
+                            className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-900 outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400"
                         >
                             <option value="">Select Semester</option>
                             {SEMESTER_OPTIONS.map((sem) => (
@@ -170,11 +178,11 @@ const EditSubjectModal = ({
 
                     <div className="grid grid-cols-2 gap-2">
                         <div>
-                            <label className="block text-xs font-semibold text-blue-800 mb-1.5">Year From</label>
+                            <label className="block text-[11px] font-semibold text-slate-600 mb-1.5 uppercase tracking-wider">Year From</label>
                             <select
                                 value={yearFrom}
                                 onChange={(e) => handleYearFromChange(e.target.value)}
-                                className="w-full px-3 py-2 bg-blue-50 border border-blue-200 rounded-xl text-sm text-blue-900 outline-none focus:ring-2 focus:ring-yellow-400 focus:border-yellow-400"
+                                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-900 outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400"
                             >
                                 <option value="">From</option>
                                 {getYearOptions(15).map((year) => (
@@ -183,11 +191,11 @@ const EditSubjectModal = ({
                             </select>
                         </div>
                         <div>
-                            <label className="block text-xs font-semibold text-blue-800 mb-1.5">Year To</label>
+                            <label className="block text-[11px] font-semibold text-slate-600 mb-1.5 uppercase tracking-wider">Year To</label>
                             <select
                                 value={yearTo}
                                 onChange={(e) => setYearTo(e.target.value)}
-                                className="w-full px-3 py-2 bg-blue-50 border border-blue-200 rounded-xl text-sm text-blue-900 outline-none focus:ring-2 focus:ring-yellow-400 focus:border-yellow-400"
+                                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-900 outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400"
                             >
                                 <option value="">To</option>
                                 {getYearOptions(15).map((year) => (
@@ -198,47 +206,37 @@ const EditSubjectModal = ({
                     </div>
 
                     {yearFrom && yearTo && parseInt(yearTo) <= parseInt(yearFrom) && (
-                        <p className="text-[10px] text-red-600 font-medium">
-                            ⚠️ Year To must be greater than Year From.
-                        </p>
+                        <p className="text-[10px] text-rose-600 font-medium">⚠️ Year To must be greater than Year From.</p>
                     )}
 
                     {error && (
-                        <p className="text-[10px] text-red-600 font-medium">⚠️ {error}</p>
+                        <p className="text-[10px] text-rose-600 font-medium">⚠️ {error}</p>
                     )}
 
                     {semester && yearFrom && yearTo && parseInt(yearTo) > parseInt(yearFrom) && (
-                        <div className="p-2.5 bg-blue-50 border border-blue-200 rounded-xl">
-                            <p className="text-[10px] text-blue-600 font-medium">Preview:</p>
-                            <p className="text-xs font-bold text-blue-900 break-all">
-                                {buildTitle()}
-                            </p>
+                        <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg">
+                            <p className="text-[10px] text-slate-500 font-medium uppercase tracking-wider">Preview</p>
+                            <p className="text-xs font-bold text-slate-900 break-all mt-0.5">{buildTitle()}</p>
                         </div>
                     )}
 
-                    <div className="flex justify-end gap-2 pt-2 border-t border-blue-100">
+                    <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
                         <button
                             type="button"
                             onClick={onClose}
-                            className="px-3 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-100 rounded-lg transition"
+                            className="px-3.5 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-lg transition"
                         >
                             Cancel
                         </button>
                         <button
                             type="submit"
                             disabled={isLoading}
-                            className="flex items-center gap-2 px-3 py-1.5 text-xs font-semibold text-blue-950 bg-yellow-400 hover:bg-yellow-300 rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="flex items-center gap-1.5 px-4 py-2 text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             {isLoading ? (
-                                <>
-                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                    Saving...
-                                </>
+                                <><Loader2 className="w-3.5 h-3.5 animate-spin" />Saving...</>
                             ) : (
-                                <>
-                                    <CheckCircle2 className="w-3.5 h-3.5" />
-                                    Save Changes
-                                </>
+                                <><CheckCircle2 className="w-3.5 h-3.5" />Save Changes</>
                             )}
                         </button>
                     </div>
@@ -251,7 +249,6 @@ const EditSubjectModal = ({
 export default function SubjectManagement() {
     const { userId } = useContext(AuthContext);
 
-    // ==================== CONTEXT ====================
     const {
         subjectsData,
         isLoading: contextLoading,
@@ -279,7 +276,6 @@ export default function SubjectManagement() {
     const [editingSubject, setEditingSubject] = useState(null);
     const [toastMessage, setToastMessage] = useState(null);
 
-    // ✅ SUCCESS MODAL STATE
     const [successModal, setSuccessModal] = useState({
         isOpen: false,
         title: '',
@@ -287,7 +283,6 @@ export default function SubjectManagement() {
         onClose: null,
     });
 
-    // ✅ CONFIRMATION MODAL STATE
     const [confirmModal, setConfirmModal] = useState({
         isOpen: false,
         title: '',
@@ -300,24 +295,20 @@ export default function SubjectManagement() {
 
     const [formData, setFormData] = useState({ title: '' });
 
-    // ==================== SEMESTER DROPDOWN STATE ====================
     const [isSemesterDropdownOpen, setIsSemesterDropdownOpen] = useState(false);
     const [selectedSemester, setSelectedSemester] = useState('');
     const [yearFrom, setYearFrom] = useState('');
     const [yearTo, setYearTo] = useState('');
     const semesterDropdownRef = useRef(null);
 
-    // ==================== ASSIGN FORMAT MODAL STATE ====================
     const [isAssignFormatModalOpen, setIsAssignFormatModalOpen] = useState(false);
     const [assignFormatSubject, setAssignFormatSubject] = useState(null);
     const [assignSelectedFormatId, setAssignSelectedFormatId] = useState(null);
     const [assignFormatSearchTerm, setAssignFormatSearchTerm] = useState('');
     const [assignFormatTypeFilter, setAssignFormatTypeFilter] = useState('All');
 
-    // ==================== SECTION STATE ====================
     const [sections, setSections] = useState([]);
 
-    // ==================== VIEW MODE STATE ====================
     const [viewMode, setViewMode] = useState('sections');
     const [isInGroupsView, setIsInGroupsView] = useState(false);
 
@@ -328,13 +319,11 @@ export default function SubjectManagement() {
         return `${user.first_name || user.firstName || ''} ${user.last_name || user.lastName || ''}`.trim() || user.username || 'Unknown User';
     };
 
-    // ✅ ERROR TOAST (red)
     const showErrorToast = (msg) => {
         setToastMessage({ msg, isError: true });
         setTimeout(() => setToastMessage(null), 3000);
     };
 
-    // ✅ SUCCESS MODAL
     const showSuccessModal = (message, title = 'Success!', onClose = null) => {
         setSuccessModal({ isOpen: true, title, message, onClose });
     };
@@ -345,13 +334,11 @@ export default function SubjectManagement() {
         if (typeof cb === 'function') cb();
     };
 
-    // Generic — auto-detect error vs success
     const showNotification = (msg, isError = false) => {
         if (isError) showErrorToast(msg);
         else showSuccessModal(msg);
     };
 
-    // ✅ CONFIRMATION MODAL HELPERS
     const openConfirmModal = ({
         title = 'Are you sure?',
         message = 'This action cannot be undone.',
@@ -399,7 +386,6 @@ export default function SubjectManagement() {
         return icons[type] || ScrollText;
     };
 
-    // ==================== CLOSE DROPDOWN ON OUTSIDE CLICK ====================
     useEffect(() => {
         const handleClickOutside = (e) => {
             if (
@@ -414,7 +400,6 @@ export default function SubjectManagement() {
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, [isSemesterDropdownOpen]);
 
-    // ==================== BUILD FILTER PARAMS ====================
     const buildFetchParams = useCallback((overrides = {}) => {
         const params = {
             page: overrides.page ?? currentPage,
@@ -425,7 +410,6 @@ export default function SubjectManagement() {
         return { ...params, ...overrides };
     }, [currentPage, itemsPerPage, searchTerm, dateFilter]);
 
-    // ==================== FETCH DATA ====================
     const fetchFilteredSubjects = useCallback(async () => {
         setIsLocalLoading(true);
         try {
@@ -443,7 +427,7 @@ export default function SubjectManagement() {
         fetchFilteredSubjects();
     }, [fetchFilteredSubjects]);
 
-    // ==================== DATA MAPPING ====================
+    // ==================== DATA MAPPING (with proposed titles) ====================
     const mapSubjectToDisplay = (subject) => {
         if (!subject) return null;
         const creator = subject.createdBy || null;
@@ -458,6 +442,18 @@ export default function SubjectManagement() {
                 ? formats.find(f => f._id === formatId)
                 : null);
 
+        // ⭐ AGGREGATE PROPOSED TITLES FROM ALL SECTIONS
+        const subjectSections = subject.sections || [];
+        const allProposedTitles = subjectSections.flatMap(section =>
+            Array.isArray(section?.proposedTitles)
+                ? section.proposedTitles.map(pt => pt?.title).filter(Boolean)
+                : []
+        );
+        // ⭐ Unique titles
+        const uniqueProposedTitles = [...new Set(allProposedTitles)];
+        const proposedTitle = uniqueProposedTitles[0] || null;
+        const proposedTitleCount = uniqueProposedTitles.length;
+
         return {
             id: subject._id,
             title: subject.title,
@@ -471,6 +467,10 @@ export default function SubjectManagement() {
             formatType: formatDetails?.type || null,
             formatDescription: formatDetails?.description || '',
             formatFileUrl: formatDetails?.fileUrl || null,
+            // ⭐ Proposed titles
+            proposedTitles: uniqueProposedTitles,
+            proposedTitle: proposedTitle,
+            proposedTitleCount: proposedTitleCount,
             createdAt: subject.createdAt ? new Date(subject.createdAt) : null,
             updatedAt: subject.updatedAt ? new Date(subject.updatedAt) : null,
             formattedCreatedAt: subject.createdAt ? new Date(subject.createdAt).toLocaleDateString('en-US', {
@@ -479,7 +479,8 @@ export default function SubjectManagement() {
             formattedUpdatedAt: subject.updatedAt ? new Date(subject.updatedAt).toLocaleDateString('en-US', {
                 month: 'short', day: 'numeric', year: 'numeric'
             }) : 'N/A',
-            sections: subject.sections || [],
+            sections: subjectSections,
+            sectionCount: subjectSections.length,
             rawData: subject
         };
     };
@@ -512,7 +513,6 @@ export default function SubjectManagement() {
         setIsLocalLoading(true);
         try {
             const result = await updateSubject(id, { title });
-
             setIsEditModalOpen(false);
             setEditingSubject(null);
             resetForm();
@@ -532,7 +532,6 @@ export default function SubjectManagement() {
         }
     };
 
-    // ✅ UPDATED: Gumagamit na ng ConfirmationModal
     const handleDeleteSubject = (id) => {
         const subjectToDelete = subjectsData?.find(s => s._id === id);
         if (!subjectToDelete) return;
@@ -542,7 +541,7 @@ export default function SubjectManagement() {
             message: (
                 <>
                     Are you sure you want to delete{' '}
-                    <span className="font-semibold text-blue-950">"{subjectToDelete.title}"</span>?
+                    <span className="font-semibold text-slate-900">"{subjectToDelete.title}"</span>?
                     <br />
                     <span className="text-xs text-rose-600 font-medium">
                         This action cannot be undone.
@@ -596,20 +595,10 @@ export default function SubjectManagement() {
         }
     };
 
-    // ✅ FIXED: Validate and open add modal
     const handleOpenCreateSemesterModal = () => {
-        if (!selectedSemester) {
-            showErrorToast('Please select a semester.');
-            return;
-        }
-        if (!yearFrom) {
-            showErrorToast('Please select Year From.');
-            return;
-        }
-        if (!yearTo) {
-            showErrorToast('Please select Year To.');
-            return;
-        }
+        if (!selectedSemester) { showErrorToast('Please select a semester.'); return; }
+        if (!yearFrom) { showErrorToast('Please select Year From.'); return; }
+        if (!yearTo) { showErrorToast('Please select Year To.'); return; }
         if (parseInt(yearTo) <= parseInt(yearFrom)) {
             showErrorToast('Year To must be greater than Year From.');
             return;
@@ -623,15 +612,6 @@ export default function SubjectManagement() {
         }, 0);
     };
 
-    // ==================== ASSIGN FORMAT OPERATIONS ====================
-    const openAssignFormatModal = (subject, e) => {
-        if (e) e.stopPropagation();
-        setAssignFormatSubject(subject);
-        setAssignSelectedFormatId(subject.formatId || null);
-        setAssignFormatSearchTerm('');
-        setAssignFormatTypeFilter('All');
-        setIsAssignFormatModalOpen(true);
-    };
 
     const closeAssignFormatModal = () => {
         setIsAssignFormatModalOpen(false);
@@ -641,28 +621,6 @@ export default function SubjectManagement() {
         setAssignFormatTypeFilter('All');
     };
 
-    const handleAssignFormatSubmit = async (e) => {
-        e.preventDefault();
-        if (!assignSelectedFormatId) {
-            showErrorToast('Please select a manuscript format.');
-            return;
-        }
-        setIsLocalLoading(true);
-        try {
-            await updateSubject(assignFormatSubject.id, { formatID: assignSelectedFormatId });
-            const selectedFormatData = formats?.find(f => f._id === assignSelectedFormatId);
-            closeAssignFormatModal();
-            await fetchFilteredSubjects();
-            showSuccessModal(
-                `Format "${selectedFormatData?.titleFormat || 'Unknown'}" assigned to "${assignFormatSubject.title}"!`,
-                'Format Assigned!'
-            );
-        } catch (error) {
-            showErrorToast(`Failed to assign format: ${error.message}`);
-        } finally {
-            setIsLocalLoading(false);
-        }
-    };
 
     // ==================== SECTION OPERATIONS ====================
     const handleAddSection = (title) => {
@@ -675,7 +633,6 @@ export default function SubjectManagement() {
         showSuccessModal(`Section "${title}" added!`, 'Section Created!');
     };
 
-    // ✅ UPDATED: Gumagamit na ng ConfirmationModal
     const handleDeleteSection = (sectionId) => {
         const section = sections.find(s => s.id === sectionId);
         if (!section) return;
@@ -685,7 +642,7 @@ export default function SubjectManagement() {
             message: (
                 <>
                     Are you sure you want to delete{' '}
-                    <span className="font-semibold text-blue-950">"{section.title}"</span>?
+                    <span className="font-semibold text-slate-900">"{section.title}"</span>?
                     <br />
                     <span className="text-xs text-rose-600 font-medium">
                         All items inside this section will also be removed.
@@ -789,7 +746,7 @@ export default function SubjectManagement() {
         fetchSubjects({ page: 1, limit: itemsPerPage });
     };
 
-    // ==================== PAGINATION HANDLERS ====================
+    // ==================== PAGINATION ====================
     const handlePageChange = (newPage) => {
         if (newPage >= 1 && newPage <= totalPages) {
             fetchSubjects(buildFetchParams({ page: newPage }));
@@ -832,13 +789,11 @@ export default function SubjectManagement() {
     // ================================================================
     if (selectedSubject) {
         return (
-            <div className="min-h-screen bg-gradient-to-b from-blue-100 via-blue-50 to-sky-50 text-blue-900 p-4 md:p-8 font-sans">
+            <div className="min-h-screen bg-slate-50 text-slate-900 p-4 md:p-8 font-sans">
                 <div className="max-w-7xl mx-auto space-y-6">
-
-                    {/* ✅ Error Toast lang */}
                     {toastMessage && toastMessage.isError && (
-                        <div className="fixed top-5 right-5 z-50 flex items-center gap-3 px-4 py-3 text-white text-xs font-medium rounded-xl shadow-2xl animate-slide-in bg-red-600">
-                            <CheckCircle2 className="w-4 h-4 text-red-200" />
+                        <div className="fixed top-5 right-5 z-50 flex items-center gap-3 px-4 py-3 text-white text-xs font-medium rounded-lg shadow-2xl animate-[fadeIn_0.15s_ease-out] bg-rose-600">
+                            <CheckCircle2 className="w-4 h-4 text-rose-200" />
                             <span>{toastMessage.msg}</span>
                         </div>
                     )}
@@ -858,7 +813,6 @@ export default function SubjectManagement() {
                     />
                 </div>
 
-                {/* ✅ Success Modal */}
                 <SuccessModal
                     isOpen={successModal.isOpen}
                     onClose={closeSuccessModal}
@@ -866,7 +820,6 @@ export default function SubjectManagement() {
                     message={successModal.message}
                 />
 
-                {/*Confirmation Modal */}
                 <ConfirmationModal
                     isOpen={confirmModal.isOpen}
                     onClose={closeConfirmModal}
@@ -878,7 +831,6 @@ export default function SubjectManagement() {
                     isLoading={isConfirmLoading}
                 />
 
-                {/* Edit Modal — semester form style */}
                 <EditSubjectModal
                     isOpen={isEditModalOpen}
                     onClose={closeEditModal}
@@ -891,43 +843,38 @@ export default function SubjectManagement() {
     }
 
     // ================================================================
-    // ==================== MAIN LIST VIEW (Manage Course) ====================
+    // ==================== MAIN LIST VIEW (Folder Layout) ====================
     // ================================================================
     return (
-        <div className="min-h-screen bg-gradient-to-b from-blue-100 via-blue-50 to-sky-50 text-blue-900 p-4 md:p-8 font-sans">
+        <div className="min-h-screen bg-slate-50 text-slate-900 p-4 md:p-8 font-sans">
             <div className="max-w-7xl mx-auto space-y-6">
 
-                {/* ✅ Error Toast lang */}
                 {toastMessage && toastMessage.isError && (
-                    <div className="fixed top-5 right-5 z-50 flex items-center gap-3 px-4 py-3 text-white text-xs font-medium rounded-xl shadow-2xl animate-slide-in bg-red-600">
-                        <CheckCircle2 className="w-4 h-4 text-red-200" />
+                    <div className="fixed top-5 right-5 z-50 flex items-center gap-3 px-4 py-3 text-white text-xs font-medium rounded-lg shadow-2xl animate-[fadeIn_0.15s_ease-out] bg-rose-600">
+                        <CheckCircle2 className="w-4 h-4 text-rose-200" />
                         <span>{toastMessage.msg}</span>
                     </div>
                 )}
 
                 {/* Header */}
-                <header className="bg-white rounded-2xl border border-blue-200 shadow-md shadow-blue-900/10 p-6">
+                <header className="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                        <div className="flex items-center gap-4">
-                            <div className="p-3 bg-blue-900 text-yellow-300 rounded-xl shadow-sm">
-                                <GraduationCap className="w-7 h-7" />
+                        <div className="flex items-center gap-3">
+                            <div className="p-2.5 bg-slate-900 text-white rounded-lg">
+                                <FolderOpen className="w-5 h-5" />
                             </div>
                             <div>
-                                <h1 className="text-2xl font-bold text-blue-950 tracking-tight">
+                                <div className="flex items-center gap-1.5 text-[11px] text-slate-400 font-medium">
+                                    <span>Dashboard</span>
+                                    <ChevronRight className="w-3 h-3" />
+                                    <span className="text-slate-700">My Course</span>
+                                </div>
+                                <h1 className="text-lg font-semibold text-slate-900 tracking-tight mt-0.5">
                                     My Course
+                                    <span className="ml-2 text-xs font-normal text-slate-400">
+                                        {totalCount} subject{totalCount !== 1 ? 's' : ''}
+                                    </span>
                                 </h1>
-                                <p className="text-sm text-blue-600">
-                                    {totalCount > 0 ? (
-                                        <span>
-                                            {totalCount} subject{totalCount > 1 ? 's' : ''} •
-                                            <span className="ml-1 text-blue-900 font-semibold">
-                                                {endItem - startItem + 1} displayed
-                                            </span>
-                                        </span>
-                                    ) : (
-                                        'No subjects yet'
-                                    )}
-                                </p>
                             </div>
                         </div>
 
@@ -936,31 +883,31 @@ export default function SubjectManagement() {
                             <button
                                 onClick={() => setIsSemesterDropdownOpen(!isSemesterDropdownOpen)}
                                 disabled={isLoading}
-                                className="flex items-center justify-center gap-2 px-5 py-2.5 bg-blue-900 hover:bg-blue-950 active:bg-black text-white font-semibold text-sm rounded-xl shadow-md transition-all hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
+                                className="flex items-center justify-center gap-1.5 px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm rounded-lg shadow-sm transition disabled:opacity-50"
                             >
-                                <Plus className="w-4 h-4 stroke-[3]" />
-                                <span>Create Semester</span>
+                                <Plus className="w-4 h-4 stroke-[2.5]" />
+                                <span>New Semester</span>
                                 <ChevronDown className={`w-4 h-4 transition-transform ${isSemesterDropdownOpen ? 'rotate-180' : ''}`} />
                             </button>
 
                             {isSemesterDropdownOpen && (
-                                <div className="absolute right-0 mt-2 w-80 bg-white rounded-2xl border border-blue-200 shadow-xl z-40 p-4 space-y-3 animate-fadeIn">
-                                    <div className="flex items-center gap-2 pb-2 border-b border-blue-100">
-                                        <div className="p-1.5 bg-blue-900 text-yellow-300 rounded-lg">
-                                            <GraduationCap className="w-4 h-4" />
+                                <div className="absolute right-0 mt-2 w-80 bg-white rounded-xl border border-slate-200 shadow-xl z-40 p-4 space-y-3 animate-[fadeIn_0.15s_ease-out]">
+                                    <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
+                                        <div className="p-1.5 bg-slate-900 text-white rounded-md">
+                                            <FolderOpen className="w-4 h-4" />
                                         </div>
                                         <div>
-                                            <p className="text-sm font-bold text-blue-950">Create Semester</p>
-                                            <p className="text-[10px] text-blue-600">Pumili ng semester at school year</p>
+                                            <p className="text-sm font-semibold text-slate-900">Create Semester</p>
+                                            <p className="text-[10px] text-slate-500 mt-0.5">Select a semester and school year</p>
                                         </div>
                                     </div>
 
                                     <div>
-                                        <label className="block text-xs font-semibold text-blue-800 mb-1.5">Semester</label>
+                                        <label className="block text-[11px] font-semibold text-slate-600 mb-1.5 uppercase tracking-wider">Semester</label>
                                         <select
                                             value={selectedSemester}
                                             onChange={(e) => setSelectedSemester(e.target.value)}
-                                            className="w-full px-3 py-2 bg-blue-50 border border-blue-200 rounded-xl text-sm text-blue-900 outline-none focus:ring-2 focus:ring-yellow-400 focus:border-yellow-400"
+                                            className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-900 outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400"
                                         >
                                             <option value="">Select Semester</option>
                                             {SEMESTER_OPTIONS.map((sem) => (
@@ -971,11 +918,11 @@ export default function SubjectManagement() {
 
                                     <div className="grid grid-cols-2 gap-2">
                                         <div>
-                                            <label className="block text-xs font-semibold text-blue-800 mb-1.5">Year From</label>
+                                            <label className="block text-[11px] font-semibold text-slate-600 mb-1.5 uppercase tracking-wider">Year From</label>
                                             <select
                                                 value={yearFrom}
                                                 onChange={(e) => handleYearFromChange(e.target.value)}
-                                                className="w-full px-3 py-2 bg-blue-50 border border-blue-200 rounded-xl text-sm text-blue-900 outline-none focus:ring-2 focus:ring-yellow-400 focus:border-yellow-400"
+                                                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-900 outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400"
                                             >
                                                 <option value="">From</option>
                                                 {getYearOptions(15).map((year) => (
@@ -984,11 +931,11 @@ export default function SubjectManagement() {
                                             </select>
                                         </div>
                                         <div>
-                                            <label className="block text-xs font-semibold text-blue-800 mb-1.5">Year To</label>
+                                            <label className="block text-[11px] font-semibold text-slate-600 mb-1.5 uppercase tracking-wider">Year To</label>
                                             <select
                                                 value={yearTo}
                                                 onChange={(e) => setYearTo(e.target.value)}
-                                                className="w-full px-3 py-2 bg-blue-50 border border-blue-200 rounded-xl text-sm text-blue-900 outline-none focus:ring-2 focus:ring-yellow-400 focus:border-yellow-400"
+                                                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-900 outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400"
                                             >
                                                 <option value="">To</option>
                                                 {getYearOptions(15).map((year) => (
@@ -999,25 +946,23 @@ export default function SubjectManagement() {
                                     </div>
 
                                     {yearFrom && yearTo && parseInt(yearTo) <= parseInt(yearFrom) && (
-                                        <p className="text-[10px] text-red-600 font-medium">
-                                            ⚠️ Year To must be greater than Year From.
-                                        </p>
+                                        <p className="text-[10px] text-rose-600 font-medium">⚠️ Year To must be greater than Year From.</p>
                                     )}
 
                                     {selectedSemester && yearFrom && yearTo && parseInt(yearTo) > parseInt(yearFrom) && (
-                                        <div className="p-2.5 bg-blue-50 border border-blue-200 rounded-xl">
-                                            <p className="text-[10px] text-blue-600 font-medium">Preview:</p>
-                                            <p className="text-xs font-bold text-blue-900 break-all">
+                                        <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg">
+                                            <p className="text-[10px] text-slate-500 font-medium uppercase tracking-wider">Preview</p>
+                                            <p className="text-xs font-bold text-slate-900 break-all mt-0.5">
                                                 {buildSemesterTitle(selectedSemester, yearFrom, yearTo)}
                                             </p>
                                         </div>
                                     )}
 
-                                    <div className="flex justify-end gap-2 pt-2 border-t border-blue-100">
+                                    <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
                                         <button
                                             type="button"
                                             onClick={resetSemesterForm}
-                                            className="px-3 py-1.5 text-xs font-medium text-blue-700 hover:bg-blue-100 rounded-lg transition"
+                                            className="px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg transition"
                                         >
                                             Cancel
                                         </button>
@@ -1028,7 +973,7 @@ export default function SubjectManagement() {
                                                 parseInt(yearTo) <= parseInt(yearFrom) || isLoading
                                             }
                                             onClick={handleOpenCreateSemesterModal}
-                                            className="px-3 py-1.5 text-xs font-semibold text-blue-950 bg-yellow-400 hover:bg-yellow-300 rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed"
+                                            className="px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition disabled:opacity-50 disabled:cursor-not-allowed"
                                         >
                                             Create
                                         </button>
@@ -1040,23 +985,23 @@ export default function SubjectManagement() {
                 </header>
 
                 {/* Filter Bar */}
-                <div className="bg-white p-4 rounded-2xl border border-blue-200 shadow-md shadow-blue-900/10">
+                <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
                     <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
                         <div className="relative md:col-span-2">
-                            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-blue-400" />
+                            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                             <input
                                 type="text"
                                 placeholder="Search subjects..."
                                 value={searchTerm}
                                 onChange={handleSearchChange}
-                                className="w-full pl-10 pr-4 py-2.5 bg-blue-50 border border-blue-200 rounded-xl text-sm text-blue-900 placeholder:text-blue-400 outline-none focus:ring-2 focus:ring-yellow-400 focus:border-yellow-400 focus:bg-white transition"
+                                className="w-full pl-9 pr-4 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-900 placeholder:text-slate-400 outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400 transition"
                             />
                         </div>
                         <div>
                             <select
                                 value={dateFilter}
                                 onChange={handleDateFilterChange}
-                                className="w-full px-4 py-2.5 bg-blue-50 border border-blue-200 rounded-xl text-sm font-medium text-blue-900 outline-none focus:ring-2 focus:ring-yellow-400 focus:border-yellow-400 transition"
+                                className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm font-medium text-slate-900 outline-none focus:ring-2 focus:ring-slate-900/10 focus:border-slate-400 transition"
                             >
                                 <option value="All">All Time</option>
                                 <option value="Today">Today</option>
@@ -1067,7 +1012,7 @@ export default function SubjectManagement() {
                         </div>
                         <button
                             onClick={handleResetFilters}
-                            className="flex items-center justify-center gap-2 px-4 py-2.5 bg-yellow-400 hover:bg-yellow-300 text-blue-950 font-semibold text-sm rounded-xl transition shadow-sm"
+                            className="flex items-center justify-center gap-1.5 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-sm rounded-lg transition"
                         >
                             <RefreshCw className="w-4 h-4" />
                             Reset
@@ -1075,81 +1020,123 @@ export default function SubjectManagement() {
                     </div>
                 </div>
 
-                {/* Subject Cards */}
+                {/* Subject Folder Grid */}
                 {isLoading ? (
-                    <div className="flex items-center justify-center py-20 bg-white rounded-2xl border border-blue-200 shadow-md shadow-blue-900/10">
+                    <div className="flex items-center justify-center py-20 bg-white rounded-xl border border-slate-200 shadow-sm">
                         <div className="flex flex-col items-center gap-3">
-                            <Loader2 className="w-10 h-10 text-blue-900 animate-spin" />
-                            <span className="text-sm text-blue-600">Loading subjects...</span>
+                            <Loader2 className="w-9 h-9 text-slate-700 animate-spin" />
+                            <span className="text-xs text-slate-500 font-medium tracking-wide uppercase">Loading subjects</span>
                         </div>
                     </div>
                 ) : (
                     <>
                         {subjectList.length > 0 ? (
                             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                                {subjectList.map((subject) => {
-                                    const formatType = subject.formatType;
-                                    const typeColors = getFormatTypeColor(formatType);
-                                    const FormatIcon = getFormatIcon(formatType);
+                                {subjectList.map((subject, index) => {
+                                    const folderColor = FOLDER_COLORS[index % FOLDER_COLORS.length];
+                                    const formatAccent = getFormatTypeColor(subject.formatType);
+                                    const FormatIcon = getFormatIcon(subject.formatType);
 
                                     return (
-                                        <div
-                                            key={subject.id}
-                                            className="group bg-white rounded-2xl border border-blue-200 shadow-md shadow-blue-900/10 hover:shadow-lg hover:shadow-blue-900/20 transition-all duration-200 overflow-hidden cursor-pointer border-t-4 border-t-yellow-400"
-                                            onClick={() => openViewPage(subject)}
-                                        >
-                                            {/* Card Body */}
-                                            <div className="p-4 space-y-3">
-                                                <div className="flex items-start gap-3">
-                                                    <div className="w-10 h-10 rounded-xl bg-blue-900 flex items-center justify-center text-yellow-300 font-bold text-sm shrink-0 shadow-sm">
-                                                        {getInitials(subject.title)}
-                                                    </div>
-                                                    <div className="min-w-0">
-                                                        <h3 className="text-blue-950 font-bold text-sm leading-tight line-clamp-2">
-                                                            {subject.title}
-                                                        </h3>
-                                                    </div>
-                                                </div>
+                                        <div key={subject.id} className="relative group">
+                                            {/* ===== FOLDER SHAPE ===== */}
+                                            <div
+                                                onClick={() => openViewPage(subject)}
+                                                className="relative cursor-pointer transition-all duration-200 hover:-translate-y-1"
+                                            >
+                                                {/* FOLDER TAB */}
+                                                <div className={`relative ml-3 w-24 h-2.5 ${folderColor.tab} rounded-t-md`} />
 
-                                                <div className="flex items-center justify-between text-xs">
-                                                    <div className="flex items-center gap-1.5 text-blue-500">
-                                                        <User className="w-3.5 h-3.5" />
-                                                        <span>Created by</span>
+                                                {/* FOLDER BODY */}
+                                                <div className={`relative ${folderColor.body} ${folderColor.border} border border-t-0 rounded-tr-lg rounded-b-lg shadow-sm group-hover:shadow-md transition-shadow overflow-visible`}>
+                                                    {/* LABEL AREA */}
+                                                    <div className="px-3.5 pt-3 pb-2">
+                                                        <div className="flex items-start justify-between gap-2">
+                                                            <div className="min-w-0 flex-1">
+                                                                <h3 className={`text-[13px] font-bold ${folderColor.text} leading-snug line-clamp-2`}>
+                                                                    {subject.title}
+                                                                </h3>
+                                                                <p className="text-[10px] text-slate-500 mt-0.5 truncate font-medium">
+                                                                    Created by {subject.createdByName}
+                                                                </p>
+                                                            </div>
+                                                        </div>
                                                     </div>
-                                                    <span className="font-medium text-blue-800">
-                                                        {subject.createdByName}
-                                                    </span>
-                                                </div>
-                                                <div className="flex items-center justify-between text-xs">
-                                                    <div className="flex items-center gap-1.5 text-blue-500">
-                                                        <Calendar className="w-3.5 h-3.5" />
-                                                        <span>Created</span>
-                                                    </div>
-                                                    <span className="text-blue-600">
-                                                        {subject.formattedCreatedAt}
-                                                    </span>
-                                                </div>
-                                                {subject.sections && subject.sections.length > 0 && (
-                                                    <div className="flex items-center gap-1.5 text-xs text-blue-600 pt-1">
-                                                        <FileText className="w-3.5 h-3.5" />
-                                                        <span>{subject.sections.length} section{subject.sections.length > 1 ? 's' : ''}</span>
-                                                    </div>
-                                                )}
 
-                                                {/* Action Buttons — Edit lang, walang Delete */}
-                                                <div className="flex items-center gap-2 pt-2 border-t border-blue-100">
-                                                    <button
-                                                        onClick={(e) => { e.stopPropagation(); openViewPage(subject); }}
-                                                        className="flex-1 py-1.5 text-xs font-semibold text-blue-900 hover:bg-blue-50 rounded-lg transition"
-                                                    >
-                                                        View
-                                                    </button>
-                                                    <button
-                                                        onClick={(e) => openEditModal(subject, e)}
-                                                        className="flex-1 py-1.5 text-xs font-semibold text-yellow-700 hover:bg-yellow-50 rounded-lg transition"
-                                                    >
-                                                        Edit
-                                                    </button>
+                                                    {/* DIVIDER */}
+                                                    <div className="mx-3.5 border-t border-dashed border-slate-400/30" />
+
+                                                    {/* FILE INFO ROWS */}
+                                                    <div className="px-3.5 py-2.5 space-y-1.5">
+                                                        {/* SECTIONS COUNT */}
+                                                        {subject.sectionCount > 0 && (
+                                                            <div className="flex items-center gap-1.5 text-[11px] px-1 -mx-1">
+                                                                <FileText className="w-3 h-3 text-slate-500 shrink-0" />
+                                                                <span className="text-slate-500">Contains: </span>
+                                                                <span className="text-slate-800 font-medium">
+                                                                    {subject.sectionCount} section{subject.sectionCount !== 1 ? 's' : ''}
+                                                                </span>
+                                                            </div>
+                                                        )}
+
+                                                        {/* FORMAT ROW */}
+                                                        <div className="flex items-center gap-1.5 text-[11px] px-1 -mx-1">
+                                                            <FileCog className="w-3 h-3 text-slate-500 shrink-0" />
+                                                            <span className="text-slate-500">Format: </span>
+                                                            {subject.formatDetails ? (
+                                                                <span className="text-slate-800 font-medium truncate">
+                                                                    {subject.formatTitle}
+                                                                </span>
+                                                            ) : (
+                                                                <span className="text-slate-400 italic truncate">Not assigned</span>
+                                                            )}
+                                                        </div>
+
+                                                        {/* PROPOSED TITLE ROW */}
+                                                        {subject.proposedTitle && (
+                                                            <div className="flex items-start gap-1.5 text-[11px] px-1 -mx-1">
+                                                                <ScrollText className="w-3 h-3 text-slate-500 shrink-0 mt-0.5" />
+                                                                <div className="min-w-0 flex-1">
+                                                                    <span className="text-slate-500">Title: </span>
+                                                                    <span className="text-slate-800 font-medium leading-snug line-clamp-2">
+                                                                        {subject.proposedTitle}
+                                                                    </span>
+                                                                    {subject.proposedTitleCount > 1 && (
+                                                                        <span className="ml-1 text-[9px] font-semibold bg-slate-200 text-slate-700 px-1 rounded">
+                                                                            +{subject.proposedTitleCount - 1}
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+                                                        )}
+
+                                                        {/* DATE ROW */}
+                                                        <div className="flex items-center gap-1.5 text-[11px] px-1 -mx-1">
+                                                            <Calendar className="w-3 h-3 text-slate-500 shrink-0" />
+                                                            <span className="text-slate-500">Created: </span>
+                                                            <span className="text-slate-700 font-medium">
+                                                                {subject.formattedCreatedAt}
+                                                            </span>
+                                                        </div>
+                                                    </div>
+
+                                                    {/* FOLDER BOTTOM BAR */}
+                                                    <div className="flex items-center justify-between px-3.5 py-2 border-t border-slate-400/20 bg-white/40 rounded-b-lg text-[11px] font-semibold text-slate-700">
+                                                        <div className="flex items-center gap-1.5">
+                                                            <FolderOpen className="w-3 h-3" />
+                                                            <span>Open</span>
+                                                        </div>
+                                                        <div className="flex items-center gap-1">
+                                                            <button
+                                                                onClick={(e) => { e.stopPropagation(); openEditModal(subject, e); }}
+                                                                className="p-1 hover:bg-white/60 rounded transition"
+                                                                title="Edit"
+                                                            >
+                                                                <Edit className="w-3 h-3 text-slate-600" />
+                                                            </button>
+                                                            <ChevronRight className="w-3 h-3" />
+                                                        </div>
+                                                    </div>
                                                 </div>
                                             </div>
                                         </div>
@@ -1157,15 +1144,17 @@ export default function SubjectManagement() {
                                 })}
                             </div>
                         ) : (
-                            <div className="bg-white rounded-2xl border border-blue-200 shadow-md shadow-blue-900/10 py-16 text-center">
-                                <div className="w-20 h-20 bg-blue-50 border border-blue-200 rounded-full flex items-center justify-center mx-auto mb-4">
-                                    <FolderOpen className="w-10 h-10 text-blue-300" />
+                            <div className="bg-white rounded-xl border border-slate-200 shadow-sm py-16 text-center">
+                                <div className="relative inline-block mb-4">
+                                    <div className="w-16 h-12 bg-amber-200 rounded-md" />
+                                    <div className="absolute -top-1.5 left-1 w-8 h-3 bg-amber-300 rounded-t-md" />
+                                    <FolderOpen className="w-6 h-6 text-amber-700 absolute bottom-3 left-1/2 -translate-x-1/2" />
                                 </div>
-                                <h3 className="text-lg font-semibold text-blue-900">No subjects found</h3>
-                                <p className="text-sm text-blue-500 mt-1">
+                                <h3 className="text-base font-semibold text-slate-800">No subjects found</h3>
+                                <p className="text-sm text-slate-500 mt-1.5">
                                     {searchTerm || dateFilter !== 'All'
                                         ? 'Try adjusting your filters'
-                                        : 'Click "Create Semester" to get started'}
+                                        : 'Click "New Subject" to get started'}
                                 </p>
                             </div>
                         )}
@@ -1174,20 +1163,20 @@ export default function SubjectManagement() {
 
                 {/* Pagination */}
                 {totalCount > 0 && (
-                    <div className="bg-white rounded-2xl border border-blue-200 shadow-md shadow-blue-900/10 p-4">
-                        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-sm text-blue-600">
+                    <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+                        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 text-sm text-slate-600">
                             <div className="flex items-center gap-3">
                                 <span>
-                                    Showing <span className="font-bold text-blue-950">{startItem}</span> to{' '}
-                                    <span className="font-bold text-blue-950">{endItem}</span> of{' '}
-                                    <span className="font-bold text-blue-950">{totalCount}</span>
+                                    Showing <span className="font-semibold text-slate-900">{startItem}</span> to{' '}
+                                    <span className="font-semibold text-slate-900">{endItem}</span> of{' '}
+                                    <span className="font-semibold text-slate-900">{totalCount}</span>
                                 </span>
                                 <div className="flex items-center gap-2">
-                                    <label className="text-blue-600">Show:</label>
+                                    <label className="text-slate-500">Show:</label>
                                     <select
                                         value={itemsPerPage}
                                         onChange={handleItemsPerPageChange}
-                                        className="px-2 py-1 bg-white border border-blue-200 rounded-lg text-sm font-medium text-blue-900 outline-none focus:ring-2 focus:ring-yellow-400"
+                                        className="px-2 py-1 bg-white border border-slate-200 rounded-md text-sm font-medium text-slate-900 outline-none focus:ring-2 focus:ring-slate-900/10"
                                     >
                                         <option value={6}>6</option>
                                         <option value={12}>12</option>
@@ -1200,17 +1189,17 @@ export default function SubjectManagement() {
                                 <button
                                     disabled={currentPage === 1 || isLoading}
                                     onClick={() => handlePageChange(currentPage - 1)}
-                                    className="p-2 bg-white border border-blue-300 text-blue-900 rounded-lg hover:bg-yellow-100 hover:border-yellow-400 disabled:opacity-40 disabled:cursor-not-allowed transition"
+                                    className="p-2 bg-white border border-slate-200 text-slate-700 rounded-md hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition"
                                 >
                                     <ChevronLeft className="w-4 h-4" />
                                 </button>
-                                <span className="font-semibold text-blue-950 px-3">
+                                <span className="font-semibold text-slate-900 px-3">
                                     Page {currentPage} of {totalPages}
                                 </span>
                                 <button
                                     disabled={currentPage === totalPages || totalPages === 0 || isLoading}
                                     onClick={() => handlePageChange(currentPage + 1)}
-                                    className="p-2 bg-white border border-blue-300 text-blue-900 rounded-lg hover:bg-yellow-100 hover:border-yellow-400 disabled:opacity-40 disabled:cursor-not-allowed transition"
+                                    className="p-2 bg-white border border-slate-200 text-slate-700 rounded-md hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition"
                                 >
                                     <ChevronRight className="w-4 h-4" />
                                 </button>
@@ -1220,7 +1209,6 @@ export default function SubjectManagement() {
                 )}
             </div>
 
-            {/* ✅ Success Modal */}
             <SuccessModal
                 isOpen={successModal.isOpen}
                 onClose={closeSuccessModal}
@@ -1228,7 +1216,6 @@ export default function SubjectManagement() {
                 message={successModal.message}
             />
 
-            {/* ✅ Confirmation Modal */}
             <ConfirmationModal
                 isOpen={confirmModal.isOpen}
                 onClose={closeConfirmModal}
@@ -1240,7 +1227,6 @@ export default function SubjectManagement() {
                 isLoading={isConfirmLoading}
             />
 
-            {/* ==================== EDIT MODAL (SEMESTER FORM STYLE) ==================== */}
             <EditSubjectModal
                 isOpen={isEditModalOpen}
                 onClose={closeEditModal}
@@ -1248,61 +1234,60 @@ export default function SubjectManagement() {
                 onSubmit={handleEditSubmit}
                 isLoading={isLoading}
             />
+
             {/* Add Modal — Confirmation Only */}
             {isAddModalOpen && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-blue-950/60 backdrop-blur-sm animate-fadeIn">
-                    <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-blue-200 relative max-h-[90vh] overflow-y-auto">
-                        <button
-                            onClick={() => { setIsAddModalOpen(false); resetForm(); resetSemesterForm(); }}
-                            className="absolute top-4 right-4 p-2 text-blue-400 hover:text-blue-700 hover:bg-blue-50 rounded-xl transition"
-                        >
-                            <X className="w-5 h-5" />
-                        </button>
-                        <div className="flex items-center gap-3 border-b-2 border-yellow-400 pb-3 mb-4">
-                            <span className="p-2 bg-blue-900 text-yellow-300 rounded-xl shadow-sm">
-                                <GraduationCap className="w-5 h-5" />
-                            </span>
-                            <div>
-                                <h3 className="text-lg font-bold text-blue-950">Create New Semester</h3>
-                                <p className="text-xs text-blue-600">Review and confirm the semester title.</p>
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-[fadeIn_0.15s_ease-out]">
+                    <div className="bg-white rounded-xl max-w-lg w-full shadow-xl border border-slate-200 relative max-h-[90vh] overflow-y-auto animate-[slideUp_0.2s_ease-out]">
+                        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+                            <div className="flex items-center gap-2.5">
+                                <div className="p-1.5 bg-slate-900 text-white rounded-md">
+                                    <FolderOpen className="w-4 h-4" />
+                                </div>
+                                <div>
+                                    <h3 className="text-sm font-semibold text-slate-900">Create New Subject</h3>
+                                    <p className="text-[11px] text-slate-500 mt-0.5">Review and confirm the semester title.</p>
+                                </div>
                             </div>
+                            <button
+                                onClick={() => { setIsAddModalOpen(false); resetForm(); resetSemesterForm(); }}
+                                className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-md transition"
+                            >
+                                <X className="w-4 h-4" />
+                            </button>
                         </div>
-                        <form onSubmit={handleAddSubmit} className="space-y-4 text-sm">
+                        <form onSubmit={handleAddSubmit} className="p-5 space-y-4 text-sm">
                             <div>
-                                <label className="block font-semibold text-blue-800 mb-1.5">Subject / Semester Title *</label>
-                                <div className="w-full px-4 py-3 bg-blue-50 border-2 border-blue-300 rounded-xl">
-                                    <p className="text-base font-bold text-blue-900 break-all">
+                                <label className="block font-semibold text-[11px] text-slate-600 mb-1.5 uppercase tracking-wider">
+                                    Subject / Semester Title *
+                                </label>
+                                <div className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-lg">
+                                    <p className="text-base font-bold text-slate-900 break-all">
                                         {formData.title}
                                     </p>
                                 </div>
-                                <p className="mt-1.5 text-[11px] text-blue-600 flex items-center gap-1">
+                                <p className="mt-1.5 text-[11px] text-slate-500 flex items-center gap-1">
                                     <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
-                                    Auto-generated mula sa napiling semester at school year. Hindi na ito maaaring i-edit.
+                                    Auto-generated mula sa napiling semester at school year.
                                 </p>
                             </div>
-                            <div className="flex justify-end gap-2 pt-3 border-t border-blue-100">
+                            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
                                 <button
                                     type="button"
                                     onClick={() => { setIsAddModalOpen(false); resetForm(); resetSemesterForm(); }}
-                                    className="px-4 py-2 font-medium text-blue-800 hover:bg-blue-100 rounded-xl transition"
+                                    className="px-3.5 py-2 font-medium text-slate-600 hover:bg-slate-100 rounded-lg transition"
                                 >
                                     Cancel
                                 </button>
                                 <button
                                     type="submit"
                                     disabled={isLoading}
-                                    className="flex items-center gap-2 px-5 py-2 font-semibold text-blue-950 bg-yellow-400 hover:bg-yellow-300 rounded-xl shadow-sm transition disabled:opacity-50"
+                                    className="flex items-center gap-1.5 px-4 py-2 font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition disabled:opacity-50"
                                 >
                                     {isLoading ? (
-                                        <>
-                                            <Loader2 className="w-4 h-4 animate-spin" />
-                                            Creating...
-                                        </>
+                                        <><Loader2 className="w-3.5 h-3.5 animate-spin" />Creating...</>
                                     ) : (
-                                        <>
-                                            <CheckCircle2 className="w-4 h-4" />
-                                            Confirm & Create
-                                        </>
+                                        <><CheckCircle2 className="w-3.5 h-3.5" />Confirm & Create</>
                                     )}
                                 </button>
                             </div>
@@ -1310,6 +1295,14 @@ export default function SubjectManagement() {
                     </div>
                 </div>
             )}
+
+            <style jsx>{`
+                @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+                @keyframes slideUp {
+                    from { opacity: 0; transform: translateY(8px) scale(0.99); }
+                    to { opacity: 1; transform: translateY(0) scale(1); }
+                }
+            `}</style>
         </div>
     );
 }

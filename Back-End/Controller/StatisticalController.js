@@ -304,9 +304,6 @@ exports.getDashboardStatistics = AsyncErrorHandler(async (req, res) => {
                 { coadviserId: userId }
             ]
         });
-
-        console.log("userGroups", userGroups);
-
         // ==========================================
         // STEP 2: KUNG WALANG MATCH, RETURN AGAD
         // ==========================================

@@ -31,7 +31,7 @@ import {
     Activity,
     ExternalLink,
     FileCog,
-    Eye,X
+    Eye, X
 } from 'lucide-react';
 import { ProposedTitleContext } from '../../contexts/ProposedTitleContext/ProposedTitleContext';
 import { AuthContext } from '../../contexts/AuthContext';
@@ -76,6 +76,8 @@ const toLocalDateKey = (date) => {
     const day = String(d.getDate()).padStart(2, '0');
     return `${y}-${m}-${day}`;
 };
+
+const CHART_PALETTE = ['#1e3a8a', '#3b82f6', '#60a5fa', '#93c5fd', '#fbbf24', '#fde68a', '#fef3c7'];
 
 const getAdviserStatusDisplay = (status) => {
     const statusConfigs = {
@@ -128,8 +130,6 @@ const PieChart = ({ data, size = 200, thickness = 44, title, subtitle }) => {
     const center = size / 2;
     const circumference = 2 * Math.PI * radius;
 
-    const palette = ['#1e3a8a', '#3b82f6', '#60a5fa', '#93c5fd', '#fbbf24', '#fde68a', '#fef3c7'];
-
     let cumulativePercent = 0;
     const segments = hasData
         ? data.map((d, i) => {
@@ -143,7 +143,7 @@ const PieChart = ({ data, size = 200, thickness = 44, title, subtitle }) => {
                 dashArray,
                 dashOffset,
                 key: i,
-                color: d.color || palette[i % palette.length],
+                color: d.color || CHART_PALETTE[i % CHART_PALETTE.length],
             };
         })
         : [];
@@ -336,49 +336,436 @@ const StatisticalReferredUsersCard = ({
                 </div>
             </div>
 
-            {statisticsCards && (
-                <div className="space-y-3">
-                    <div className="flex items-center gap-2">
-                        <div className="p-1.5 bg-blue-100 rounded-md">
-                            <TrendingUp className="w-3.5 h-3.5 text-blue-900" />
-                        </div>
-                        <h4 className="text-xs font-bold text-blue-950">
-                            Your Statistics Overview
-                        </h4>
+            {statisticsError && (
+                <div className="p-2 text-[11px] bg-rose-50 border border-rose-200 rounded-lg text-rose-700 flex items-center gap-2">
+                    <AlertCircle className="w-3.5 h-3.5" />
+                    {statisticsError}
+                </div>
+            )}
+        </div>
+    );
+};
+
+// ============================
+// MILESTONE SUMMARY STATS (top strip)
+// ============================
+const MilestoneSummaryStrip = ({ milestoneStatus = [], chapterRows = [], pendingRequired = [] }) => {
+    const completed = milestoneStatus.find((s) => s.label === 'Completed')?.count ?? 0;
+    const pending = milestoneStatus.find((s) => s.label === 'Pending')?.count ?? 0;
+    const total = completed + pending;
+    const overall = total ? Math.round((completed / total) * 100) : 0;
+    const chaptersDone = chapterRows.filter((c) => c.progress === 100).length;
+
+    return (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+            <MiniStat label="Total Milestones" value={total} tone="blue" icon={FileText} />
+            <MiniStat label="Completed" value={completed} tone="sky" icon={CheckCircle2} />
+            <MiniStat label="Pending" value={pending} tone="yellow" icon={Hourglass} />
+            <MiniStat
+                label="Overall Progress"
+                value={`${overall}%`}
+                sub={`${chaptersDone}/${chapterRows.length} chapters done`}
+                tone="blue"
+                icon={TrendingUp}
+            />
+            <MiniStat
+                label="Required Left"
+                value={pendingRequired.length}
+                sub="Needed to finish"
+                tone="red"
+                icon={Clock}
+            />
+        </div>
+    );
+};
+
+// ============================
+// CHAPTER PROGRESS CARD
+// ============================
+const ChapterProgressCard = ({ rows = [] }) => {
+    const sorted = useMemo(
+        () => [...rows].sort((a, b) => (a.chapterOrder ?? 0) - (b.chapterOrder ?? 0)),
+        [rows]
+    );
+    const totalDone = sorted.reduce((s, r) => s + (r.completed || 0), 0);
+    const totalAll = sorted.reduce((s, r) => s + (r.total || 0), 0);
+    const overall = totalAll ? Math.round((totalDone / totalAll) * 100) : 0;
+
+    return (
+        <div className="bg-white rounded-2xl border border-blue-200 p-5 shadow-md shadow-blue-900/10 h-full flex flex-col">
+            <div className="flex items-center justify-between mb-4 shrink-0">
+                <div className="flex items-center gap-2">
+                    <div className="p-2 bg-blue-100 rounded-lg">
+                        <TrendingUp className="w-4 h-4 text-blue-900" />
                     </div>
-
-                    {statisticsError && (
-                        <div className="p-2 text-[11px] bg-rose-50 border border-rose-200 rounded-lg text-rose-700 flex items-center gap-2">
-                            <AlertCircle className="w-3.5 h-3.5" />
-                            {statisticsError}
-                        </div>
-                    )}
-
-                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                        <MiniStat label="Total" value={statisticsCards.total} tone="blue" icon={FileText} />
-                        <MiniStat label="Approved" value={statisticsCards.approved} tone="sky" icon={CheckCircle2} />
-                        <MiniStat label="Pending" value={statisticsCards.pending} tone="yellow" icon={Hourglass} />
-                        <MiniStat label="Rejected" value={statisticsCards.rejected} tone="red" icon={XCircle} />
-                        <MiniStat label="For Revision" value={statisticsCards.forRevision} tone="white" icon={FileText} />
-                        <MiniStat label="Approval Rate" value={`${statisticsCards.approvalRate}%`} tone="blue" icon={TrendingUp} />
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3">
-                        <MiniStat
-                            label="Total Comments"
-                            value={statisticsCards.totalComments}
-                            tone="blue"
-                            icon={MessageSquare}
-                        />
-                        <MiniStat
-                            label="Resolution Rate"
-                            value={`${statisticsCards.resolutionRate}%`}
-                            sub="Resolved / Total"
-                            tone="red"
-                            icon={CheckCircle}
-                        />
+                    <div>
+                        <h3 className="text-sm font-bold text-blue-950">Chapter Progress</h3>
+                        <p className="text-[10px] text-blue-600/80">Milestones completed per chapter</p>
                     </div>
                 </div>
+                <span className="text-[10px] font-bold px-2 py-1 rounded-full bg-blue-900 text-yellow-300">
+                    {overall}% overall
+                </span>
+            </div>
+
+            {sorted.length === 0 ? (
+                <p className="text-xs text-blue-400 text-center py-6">No chapters yet</p>
+            ) : (
+                <ul className="space-y-3 flex-1 overflow-y-auto min-h-0 pr-1">
+                    {sorted.map((r) => (
+                        <li key={r.chapter}>
+                            <div className="flex items-center justify-between text-xs mb-1">
+                                <span className="font-semibold text-blue-950">{r.chapter}</span>
+                                <span className="text-blue-600">
+                                    {r.completed}/{r.total} • <strong>{r.progress}%</strong>
+                                </span>
+                            </div>
+                            <div className="h-2.5 w-full bg-blue-50 rounded-full overflow-hidden border border-blue-100">
+                                <div
+                                    className={`h-full rounded-full transition-all duration-700 ${r.progress === 100 ? 'bg-yellow-400' : 'bg-blue-600'}`}
+                                    style={{ width: `${r.progress}%` }}
+                                />
+                            </div>
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </div>
+    );
+};
+
+// ============================
+// MILESTONE WAVE GRAPH (Completed + Pending combined)
+// ============================
+const smoothPath = (pts) => {
+    if (pts.length === 0) return '';
+    if (pts.length === 1) return `M ${pts[0].x} ${pts[0].y}`;
+    let d = `M ${pts[0].x} ${pts[0].y}`;
+    for (let i = 0; i < pts.length - 1; i++) {
+        const p0 = pts[i - 1] || pts[i];
+        const p1 = pts[i];
+        const p2 = pts[i + 1];
+        const p3 = pts[i + 2] || p2;
+        const c1x = p1.x + (p2.x - p0.x) / 6;
+        const c1y = p1.y + (p2.y - p0.y) / 6;
+        const c2x = p2.x - (p3.x - p1.x) / 6;
+        const c2y = p2.y - (p3.y - p1.y) / 6;
+        d += ` C ${c1x} ${c1y}, ${c2x} ${c2y}, ${p2.x} ${p2.y}`;
+    }
+    return d;
+};
+
+const shortChapter = (name = '') =>
+    name.replace('Chapter ', 'Chapter ').replace('Full Manuscript', 'Manuscript');
+
+const MilestoneWaveCard = ({ chapters = [], recent = [], pending = [] }) => {
+    const rows = useMemo(
+        () => [...chapters].sort((a, b) => (a.chapterOrder ?? 0) - (b.chapterOrder ?? 0)),
+        [chapters]
+    );
+    const [activeIdx, setActiveIdx] = useState(null);
+    const [hoverIdx, setHoverIdx] = useState(null);
+
+    // Sukatin ang totoong width para hindi ma-scale (lumaki) ang font ng SVG
+    const wrapRef = useRef(null);
+    const [width, setWidth] = useState(0);
+    useEffect(() => {
+        const el = wrapRef.current;
+        if (!el) return undefined;
+        const update = () => setWidth(el.clientWidth);
+        update();
+        if (typeof ResizeObserver === 'undefined') {
+            window.addEventListener('resize', update);
+            return () => window.removeEventListener('resize', update);
+        }
+        const ro = new ResizeObserver(update);
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, [rows.length]);
+
+    const W = Math.max(width, 320);
+    const H = 220;
+    const pad = { l: 30, r: 28, t: 14, b: 28 };
+    const innerW = W - pad.l - pad.r;
+    const innerH = H - pad.t - pad.b;
+    const baseY = pad.t + innerH;
+
+    const rawMax = Math.max(1, ...rows.map((r) => Math.max(r.completed || 0, r.pending || 0)));
+    const maxY = Math.ceil(rawMax / 2) * 2 || 2;
+    const stepX = rows.length > 1 ? innerW / (rows.length - 1) : 0;
+
+    const toPoint = (value, i) => ({
+        x: pad.l + (rows.length > 1 ? i * stepX : innerW / 2),
+        y: baseY - (value / maxY) * innerH,
+    });
+
+    const completedPts = rows.map((r, i) => toPoint(r.completed || 0, i));
+    const pendingPts = rows.map((r, i) => toPoint(r.pending || 0, i));
+
+    const areaPath = (pts) =>
+        pts.length < 2
+            ? ''
+            : `${smoothPath(pts)} L ${pts[pts.length - 1].x} ${baseY} L ${pts[0].x} ${baseY} Z`;
+
+    const defaultIdx = Math.max(0, rows.findIndex((r) => (r.pending || 0) > 0));
+    const selected = activeIdx ?? defaultIdx;
+    const selRow = rows[selected];
+    const selRecent = selRow ? recent.filter((m) => m.chapter === selRow.chapter) : [];
+    const selPending = selRow ? pending.filter((m) => m.chapter === selRow.chapter) : [];
+
+    const totalCompleted = rows.reduce((sum, r) => sum + (r.completed || 0), 0);
+    const totalPending = rows.reduce((sum, r) => sum + (r.pending || 0), 0);
+
+    const hoverRow = hoverIdx != null ? rows[hoverIdx] : null;
+    const tooltipLeft =
+        hoverIdx != null
+            ? Math.min(Math.max(completedPts[hoverIdx].x - 70, 4), Math.max(W - 144, 4))
+            : 0;
+
+    return (
+        <div className="bg-white rounded-2xl border border-blue-200 p-5 shadow-md shadow-blue-900/10 h-full flex flex-col">
+            {/* Header */}
+            <div className="flex flex-wrap items-start justify-between gap-3 mb-4 shrink-0">
+                <div>
+                    <h3 className="text-sm font-semibold text-blue-950">Milestone Flow</h3>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                        Completed and pending milestones per chapter
+                    </p>
+                </div>
+                <div className="flex items-center gap-4 text-[11px] text-slate-600">
+                    <span className="inline-flex items-center gap-1.5">
+                        <span className="w-2.5 h-2.5 rounded-full bg-blue-800" />
+                        Completed
+                        <strong className="font-semibold text-blue-950">{totalCompleted}</strong>
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                        <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
+                        Pending
+                        <strong className="font-semibold text-blue-950">{totalPending}</strong>
+                    </span>
+                </div>
+            </div>
+
+            {rows.length === 0 ? (
+                <div className="flex-1 flex flex-col items-center justify-center text-center py-8">
+                    <Activity className="w-8 h-8 text-blue-200 mb-2" />
+                    <p className="text-xs text-slate-500">No milestone data yet</p>
+                </div>
+            ) : (
+                <>
+                    {/* Chart (naka-pixel size, walang scaling) */}
+                    <div ref={wrapRef} className="relative w-full shrink-0" style={{ height: H }}>
+                        {width > 0 && (
+                            <svg
+                                width={W}
+                                height={H}
+                                className="block"
+                                role="img"
+                                aria-label="Wave graph of completed and pending milestones per chapter"
+                                onMouseLeave={() => setHoverIdx(null)}
+                            >
+                                <defs>
+                                    <linearGradient id="waveCompletedFill" x1="0" y1="0" x2="0" y2="1">
+                                        <stop offset="0%" stopColor="#1e3a8a" stopOpacity="0.22" />
+                                        <stop offset="100%" stopColor="#1e3a8a" stopOpacity="0" />
+                                    </linearGradient>
+                                    <linearGradient id="wavePendingFill" x1="0" y1="0" x2="0" y2="1">
+                                        <stop offset="0%" stopColor="#fbbf24" stopOpacity="0.28" />
+                                        <stop offset="100%" stopColor="#fbbf24" stopOpacity="0" />
+                                    </linearGradient>
+                                </defs>
+
+                                {/* grid + y labels */}
+                                {[0, 0.5, 1].map((t) => {
+                                    const y = baseY - t * innerH;
+                                    return (
+                                        <g key={t}>
+                                            <line
+                                                x1={pad.l}
+                                                x2={W - pad.r}
+                                                y1={y}
+                                                y2={y}
+                                                stroke="#e2e8f0"
+                                                strokeWidth="1"
+                                                strokeDasharray={t === 0 ? '0' : '3 4'}
+                                            />
+                                            <text
+                                                x={pad.l - 8}
+                                                y={y + 3.5}
+                                                textAnchor="end"
+                                                fontSize="10"
+                                                fill="#94a3b8"
+                                            >
+                                                {Math.round(t * maxY)}
+                                            </text>
+                                        </g>
+                                    );
+                                })}
+
+                                {/* selected guide */}
+                                <line
+                                    x1={completedPts[selected].x}
+                                    x2={completedPts[selected].x}
+                                    y1={pad.t}
+                                    y2={baseY}
+                                    stroke="#cbd5e1"
+                                    strokeWidth="1"
+                                />
+
+                                {/* areas */}
+                                <path d={areaPath(pendingPts)} fill="url(#wavePendingFill)" />
+                                <path d={areaPath(completedPts)} fill="url(#waveCompletedFill)" />
+
+                                {/* lines */}
+                                <path
+                                    d={smoothPath(pendingPts)}
+                                    fill="none"
+                                    stroke="#f59e0b"
+                                    strokeWidth="1.75"
+                                    strokeLinecap="round"
+                                />
+                                <path
+                                    d={smoothPath(completedPts)}
+                                    fill="none"
+                                    stroke="#1e3a8a"
+                                    strokeWidth="1.75"
+                                    strokeLinecap="round"
+                                />
+
+                                {/* points, x labels, hit areas */}
+                                {rows.map((r, i) => {
+                                    const isSel = i === selected;
+                                    const isHover = i === hoverIdx;
+                                    const big = isSel || isHover;
+                                    return (
+                                        <g key={r.chapter}>
+                                            <circle
+                                                cx={pendingPts[i].x}
+                                                cy={pendingPts[i].y}
+                                                r={big ? 4 : 2.75}
+                                                fill="#fff"
+                                                stroke="#f59e0b"
+                                                strokeWidth="1.5"
+                                            />
+                                            <circle
+                                                cx={completedPts[i].x}
+                                                cy={completedPts[i].y}
+                                                r={big ? 4 : 2.75}
+                                                fill="#fff"
+                                                stroke="#1e3a8a"
+                                                strokeWidth="1.5"
+                                            />
+                                            <text
+                                                x={completedPts[i].x}
+                                                y={H - 8}
+                                                textAnchor="middle"
+                                                fontSize="11"
+                                                fontWeight={isSel ? 600 : 400}
+                                                fill={isSel ? '#1e3a8a' : '#64748b'}
+                                            >
+                                                {shortChapter(r.chapter)}
+                                            </text>
+                                            <rect
+                                                x={completedPts[i].x - (stepX || innerW) / 2}
+                                                y={0}
+                                                width={stepX || innerW}
+                                                height={H}
+                                                fill="transparent"
+                                                className="cursor-pointer"
+                                                onMouseEnter={() => setHoverIdx(i)}
+                                                onClick={() => setActiveIdx(i)}
+                                            />
+                                        </g>
+                                    );
+                                })}
+                            </svg>
+                        )}
+
+                        {/* Tooltip */}
+                        {hoverRow && (
+                            <div
+                                className="pointer-events-none absolute top-0 w-[140px] rounded-lg border border-slate-200 bg-white px-2.5 py-2 shadow-md"
+                                style={{ left: tooltipLeft }}
+                            >
+                                <p className="text-[11px] font-semibold text-blue-950 truncate">
+                                    {hoverRow.chapter}
+                                </p>
+                                <div className="mt-1 space-y-0.5 text-[11px] text-slate-600">
+                                    <p className="flex items-center justify-between">
+                                        <span className="inline-flex items-center gap-1.5">
+                                            <span className="w-2 h-2 rounded-full bg-blue-800" />
+                                            Completed
+                                        </span>
+                                        <strong className="font-semibold text-blue-950">{hoverRow.completed}</strong>
+                                    </p>
+                                    <p className="flex items-center justify-between">
+                                        <span className="inline-flex items-center gap-1.5">
+                                            <span className="w-2 h-2 rounded-full bg-amber-400" />
+                                            Pending
+                                        </span>
+                                        <strong className="font-semibold text-blue-950">{hoverRow.pending}</strong>
+                                    </p>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Selected chapter detail */}
+                    {selRow && (
+                        <div className="mt-4 flex-1 min-h-0 border-t border-slate-100 pt-4">
+                            <div className="flex items-baseline justify-between mb-3">
+                                <p className="text-xs font-semibold text-blue-950">{selRow.chapter}</p>
+                                <p className="text-[11px] text-slate-500">
+                                    {selRow.completed} of {selRow.total} done ({selRow.progress}%)
+                                </p>
+                            </div>
+
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
+                                <div>
+                                    <p className="text-[11px] font-medium text-slate-500 mb-1.5">
+                                        Recently completed
+                                    </p>
+                                    {selRecent.length === 0 ? (
+                                        <p className="text-[11px] text-slate-400">None in the latest list</p>
+                                    ) : (
+                                        <ul className="divide-y divide-slate-100">
+                                            {selRecent.map((m) => (
+                                                <li key={m.milestoneId} className="flex items-start gap-2 py-1.5">
+                                                    <span className="mt-1.5 w-1.5 h-1.5 rounded-full bg-blue-800 shrink-0" />
+                                                    <div className="min-w-0 flex-1">
+                                                        <p className="text-[12px] text-blue-950 truncate">{m.label}</p>
+                                                        <p className="text-[10px] text-slate-400 truncate">
+                                                            {m.completedBy?.fullName || m.completedBy?.role || ''}
+                                                            {m.completedAt ? ` · ${formatDate(m.completedAt)}` : ''}
+                                                        </p>
+                                                    </div>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    )}
+                                </div>
+
+                                <div>
+                                    <p className="text-[11px] font-medium text-slate-500 mb-1.5">
+                                        Pending required
+                                    </p>
+                                    {selPending.length === 0 ? (
+                                        <p className="text-[11px] text-slate-400">None in the latest list</p>
+                                    ) : (
+                                        <ul className="divide-y divide-slate-100">
+                                            {selPending.map((m) => (
+                                                <li key={m.milestoneId} className="flex items-center gap-2 py-1.5">
+                                                    <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
+                                                    <p className="text-[12px] text-blue-950 truncate">{m.label}</p>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                </>
             )}
         </div>
     );
@@ -586,334 +973,81 @@ const CommentsListCard = ({ comments = [] }) => {
 // ============================
 // TOP COMMENTED URLS CARD
 // ============================
-const TopCommentedUrlsCard = ({ rows = [] }) => {
+const TopCommentedUrlsCard = ({ rows = [], onViewFile }) => {
     if (!rows || rows.length === 0) return null;
+
+    const getFileName = (row) => {
+        try {
+            const raw = decodeURIComponent((row.url || '').split('/').pop() || '');
+            return raw.replace(/^mentorhub_\d+_/, '') || 'document.pdf';
+        } catch {
+            return 'document.pdf';
+        }
+    };
 
     return (
         <div className="bg-white rounded-2xl border border-blue-200 p-5 shadow-md shadow-blue-900/10 h-full flex flex-col">
-            <div className="flex items-center gap-2 mb-3 shrink-0">
-                <div className="p-2 bg-blue-100 rounded-lg">
-                    <LinkIcon className="w-4 h-4 text-blue-900" />
+            <div className="flex items-center justify-between mb-3 shrink-0">
+                <div className="flex items-center gap-2">
+                    <div className="p-2 bg-blue-100 rounded-lg">
+                        <LinkIcon className="w-4 h-4 text-blue-900" />
+                    </div>
+                    <div>
+                        <h3 className="text-sm font-bold text-blue-950">
+                            Uploaded Files
+                        </h3>
+                        <p className="text-[10px] text-blue-600/80">
+                            Files with their comment counts
+                        </p>
+                    </div>
                 </div>
-                <div>
-                    <h3 className="text-sm font-bold text-blue-950">
-                        Top Commented URLs
-                    </h3>
-                    <p className="text-[10px] text-blue-600/80">
-                        URLs with the most comments
-                    </p>
-                </div>
+                <span className="text-[10px] font-semibold px-2 py-1 rounded-full bg-blue-100 text-blue-800 border border-blue-200">
+                    {rows.length}
+                </span>
             </div>
-            <div className="flex-1 overflow-y-auto min-h-0">
+            <div className="flex-1 overflow-auto min-h-0">
                 <table className="min-w-full text-xs">
                     <thead className="sticky top-0 bg-white z-10">
                         <tr className="text-left text-blue-700 border-b border-blue-200">
-                            <th className="py-2 pr-3">Title</th>
-                            <th className="py-2 pr-3">URL</th>
+                            <th className="py-2 pr-3">File</th>
                             <th className="py-2 pr-3">Group</th>
                             <th className="py-2 pr-3 text-right">Comments</th>
                             <th className="py-2 pr-3 text-right">Unresolved</th>
+                            <th className="py-2 text-right">View</th>
                         </tr>
                     </thead>
                     <tbody>
-                        {rows.map((row) => (
-                            <tr
-                                key={String(row.urlId)}
-                                className="border-b border-blue-100 last:border-0 hover:bg-yellow-50 transition"
-                            >
-                                <td className="py-2 pr-3 truncate max-w-[180px] text-blue-950">{row.title}</td>
-                                <td className="py-2 pr-3 truncate max-w-[220px]">
-                                    <a
-                                        href={row.url}
-                                        target="_blank"
-                                        rel="noreferrer"
-                                        className="text-blue-700 hover:text-blue-900 hover:underline font-medium"
-                                    >
-                                        {row.urlLabel || row.url}
-                                    </a>
-                                </td>
-                                <td className="py-2 pr-3 text-blue-800">{row.groupName}</td>
-                                <td className="py-2 pr-3 text-right font-semibold text-blue-950">{row.commentCount}</td>
-                                <td className="py-2 pr-3 text-right text-rose-600 font-semibold">
-                                    {row.unresolvedCount}
-                                </td>
-                            </tr>
-                        ))}
+                        {rows.map((row) => {
+                            const fileName = getFileName(row);
+                            return (
+                                <tr
+                                    key={String(row.urlId)}
+                                    className="border-b border-blue-100 last:border-0 hover:bg-yellow-50 transition"
+                                >
+                                    <td className="py-2 pr-3 max-w-[240px]">
+                                        <p className="truncate font-medium text-blue-950" title={fileName}>{fileName}</p>
+                                        <p className="truncate text-[10px] text-blue-500" title={row.title}>{row.title}</p>
+                                    </td>
+                                    <td className="py-2 pr-3 text-blue-800">{row.groupName}</td>
+                                    <td className="py-2 pr-3 text-right font-semibold text-blue-950">{row.commentCount}</td>
+                                    <td className="py-2 pr-3 text-right text-rose-600 font-semibold">
+                                        {row.unresolvedCount}
+                                    </td>
+                                    <td className="py-2 text-right">
+                                        <button
+                                            onClick={() => onViewFile?.({ url: row.url, title: row.title, fileName })}
+                                            className="p-1.5 rounded-lg bg-blue-100 hover:bg-blue-200 text-blue-900 transition"
+                                            title="View file"
+                                        >
+                                            <Eye className="w-3.5 h-3.5" />
+                                        </button>
+                                    </td>
+                                </tr>
+                            );
+                        })}
                     </tbody>
                 </table>
             </div>
-        </div>
-    );
-};
-
-// ============================
-// ACTIVITY HEATMAP
-// ============================
-const ActivityHeatmap = ({
-    activityData = [],
-    comments = [],
-    loading = false,
-    error = '',
-    title = 'Activity Graph',
-    subtitle = 'Each square = a day with activity',
-    color = 'yellow',
-    unit = 'comment',
-}) => {
-    const today = useMemo(() => {
-        const t = new Date();
-        t.setHours(0, 0, 0, 0);
-        return t;
-    }, []);
-
-    const countsByDate = useMemo(() => {
-        const map = {};
-
-        if (Array.isArray(activityData) && activityData.length > 0) {
-            activityData.forEach((d) => {
-                if (!d?.date) return;
-                const key = toLocalDateKey(d.date);
-                if (!key) return;
-                map[key] = (map[key] || 0) + (d.count || 0);
-            });
-            return map;
-        }
-
-        comments.forEach((c) => {
-            if (!c.createdAt) return;
-            const key = toLocalDateKey(c.createdAt);
-            if (!key) return;
-            map[key] = (map[key] || 0) + 1;
-        });
-        return map;
-    }, [activityData, comments]);
-
-    const weeks = useMemo(() => {
-        const result = [];
-        const currentDay = today.getDay();
-        const startOfCurrentWeek = new Date(today);
-        startOfCurrentWeek.setDate(today.getDate() - currentDay);
-
-        const startDate = new Date(startOfCurrentWeek);
-        startDate.setDate(startOfCurrentWeek.getDate() - 51 * 7);
-
-        for (let w = 0; w < 52; w++) {
-            const week = [];
-            for (let d = 0; d < 7; d++) {
-                const date = new Date(startDate);
-                date.setDate(startDate.getDate() + w * 7 + d);
-                date.setHours(0, 0, 0, 0);
-                const key = toLocalDateKey(date);
-                week.push({
-                    date,
-                    key,
-                    count: countsByDate[key] || 0,
-                    isFuture: date > today,
-                });
-            }
-            result.push(week);
-        }
-        return result;
-    }, [countsByDate, today]);
-
-    const getLevel = (count) => {
-        if (!count || count === 0) return 0;
-        if (count === 1) return 1;
-        if (count <= 3) return 2;
-        if (count <= 6) return 3;
-        return 4;
-    };
-
-    const levelColors = useMemo(() => {
-        if (color === 'blue') {
-            return { 0: 'bg-blue-50', 1: 'bg-blue-200', 2: 'bg-blue-400', 3: 'bg-blue-600', 4: 'bg-blue-900' };
-        }
-        if (color === 'purple') {
-            return { 0: 'bg-blue-50', 1: 'bg-purple-200', 2: 'bg-purple-400', 3: 'bg-purple-600', 4: 'bg-purple-800' };
-        }
-        if (color === 'yellow') {
-            return { 0: 'bg-blue-50', 1: 'bg-yellow-100', 2: 'bg-yellow-300', 3: 'bg-yellow-400', 4: 'bg-yellow-500' };
-        }
-        return { 0: 'bg-blue-50', 1: 'bg-emerald-200', 2: 'bg-emerald-400', 3: 'bg-emerald-600', 4: 'bg-emerald-800' };
-    }, [color]);
-
-    const dayLabels = ['Mon', '', 'Wed', '', 'Fri', '', ''];
-
-    const monthLabels = useMemo(() => {
-        const labels = [];
-        let lastMonth = -1;
-        weeks.forEach((week, idx) => {
-            const firstDay = week[0]?.date;
-            if (!firstDay) return;
-            const month = firstDay.getMonth();
-            if (month !== lastMonth) {
-                labels.push({
-                    index: idx,
-                    label: firstDay.toLocaleDateString('en-US', { month: 'short' }),
-                });
-                lastMonth = month;
-            }
-        });
-        return labels;
-    }, [weeks]);
-
-    const totalCount = useMemo(
-        () => Object.values(countsByDate).reduce((a, b) => a + b, 0),
-        [countsByDate]
-    );
-    const uniqueDays = Object.keys(countsByDate).length;
-    const newCount = useMemo(() => {
-        const sevenDaysAgo = new Date();
-        sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
-        sevenDaysAgo.setHours(0, 0, 0, 0);
-        return Object.entries(countsByDate).reduce((sum, [key, count]) => {
-            const d = new Date(key);
-            return d >= sevenDaysAgo ? sum + count : sum;
-        }, 0);
-    }, [countsByDate]);
-
-    const unitLabel = totalCount === 1 ? unit : `${unit}s`;
-
-    return (
-        <div className="bg-white rounded-2xl border border-blue-200 p-5 shadow-md shadow-blue-900/10">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
-                <div className="flex items-center gap-2">
-                    <div className="p-2 bg-blue-100 rounded-lg">
-                        <Calendar className="w-4 h-4 text-blue-900" />
-                    </div>
-                    <div>
-                        <h3 className="text-sm font-bold text-blue-950">{title}</h3>
-                        <p className="text-[10px] text-blue-600/80">{subtitle}</p>
-                    </div>
-                </div>
-
-                <div className="flex items-center gap-3">
-                    <div className="flex items-center gap-1.5 text-[10px]">
-                        <span className="px-2 py-1 rounded-full bg-blue-100 text-blue-800 font-semibold border border-blue-200">
-                            {totalCount} total
-                        </span>
-                        <span className="px-2 py-1 rounded-full bg-slate-100 text-slate-700 font-semibold border border-slate-200">
-                            {uniqueDays} days
-                        </span>
-                        {newCount > 0 && (
-                            <span className="inline-flex items-center gap-0.5 px-2 py-1 rounded-full bg-rose-500 text-white font-bold shadow-sm">
-                                <Sparkles className="w-2.5 h-2.5" />
-                                {newCount} this week
-                            </span>
-                        )}
-                    </div>
-
-                    <div className="flex items-center gap-1.5 text-[10px] text-blue-600">
-                        <span>Less</span>
-                        {[0, 1, 2, 3, 4].map((lvl) => (
-                            <span key={lvl} className={`w-3 h-3 rounded-sm border border-blue-100 ${levelColors[lvl]}`} />
-                        ))}
-                        <span>More</span>
-                    </div>
-                </div>
-            </div>
-
-            {error && (
-                <div className="mb-3 p-2 text-[11px] bg-rose-50 border border-rose-200 rounded-lg text-rose-700 flex items-center gap-2">
-                    <AlertCircle className="w-3.5 h-3.5" />
-                    {error}
-                </div>
-            )}
-
-            {loading ? (
-                <div className="flex items-center justify-center py-12">
-                    <Loader2 className="w-6 h-6 animate-spin text-blue-900" />
-                    <span className="ml-2 text-xs text-blue-600">Loading activity…</span>
-                </div>
-            ) : (
-                <div className="overflow-x-auto pb-1">
-                    <div className="inline-flex flex-col gap-1 min-w-max">
-                        <div className="flex gap-1 ml-8">
-                            {weeks.map((_, idx) => {
-                                const label = monthLabels.find((m) => m.index === idx);
-                                return (
-                                    <div key={idx} className="w-3 text-[9px] text-blue-600 font-medium whitespace-nowrap">
-                                        {label ? label.label : ''}
-                                    </div>
-                                );
-                            })}
-                        </div>
-
-                        <div className="flex gap-1">
-                            <div className="flex flex-col gap-1 w-7">
-                                {dayLabels.map((d, i) => (
-                                    <div key={i} className="h-3 text-[9px] text-blue-600 font-medium leading-3">
-                                        {d}
-                                    </div>
-                                ))}
-                            </div>
-
-                            {weeks.map((week, wIdx) => (
-                                <div key={wIdx} className="flex flex-col gap-1">
-                                    {week.map((day) => {
-                                        const count = day.count;
-                                        const level = getLevel(count);
-                                        const tooltip = count > 0
-                                            ? `${count} ${count === 1 ? unit : `${unit}s`} on ${day.date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}`
-                                            : `No ${unit}s on ${day.date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}`;
-
-                                        return (
-                                            <div
-                                                key={day.key}
-                                                title={tooltip}
-                                                className={`w-3 h-3 rounded-sm border border-blue-100 ${day.isFuture ? 'bg-transparent border-transparent' : levelColors[level]} hover:ring-2 hover:ring-yellow-400 transition cursor-pointer`}
-                                            />
-                                        );
-                                    })}
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {!loading && totalCount === 0 && (
-                <p className="text-[10px] text-blue-400 mt-2 italic">
-                    No {unitLabel} recorded yet.
-                </p>
-            )}
-        </div>
-    );
-};
-
-// ============================
-//  FORMAT LINK — simpleng link na may Open Modal button
-// ============================
-const FormatLinkBar = ({ format, onOpen }) => {
-    if (!format || !format.fileUrl) return null;
-
-    return (
-        <div className="bg-gradient-to-r from-blue-50 to-sky-50 border border-blue-200 rounded-xl p-4 flex items-center justify-between gap-3 shadow-sm">
-            <div className="flex items-center gap-3 min-w-0">
-                <div className="p-2 bg-blue-900 rounded-lg shrink-0 shadow-sm">
-                    <FileCog className="w-4 h-4 text-yellow-300" />
-                </div>
-                <div className="min-w-0">
-                    <p className="text-[10px] uppercase font-bold text-blue-600 tracking-wider">
-                        Manuscript Format
-                    </p>
-                    <p className="text-sm font-semibold text-blue-950 truncate">
-                        {format.titleFormat || 'Format Document'}
-                        {format.type && (
-                            <span className="ml-2 text-[10px] font-medium text-blue-500">
-                                ({format.type})
-                            </span>
-                        )}
-                    </p>
-                </div>
-            </div>
-            <button
-                type="button"
-                onClick={onOpen}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-900 hover:bg-blue-950 text-white text-xs font-semibold rounded-lg transition shadow-sm shrink-0"
-            >
-                <Eye className="w-3.5 h-3.5" />
-                Open Format
-            </button>
         </div>
     );
 };
@@ -950,8 +1084,6 @@ export default function UserDashboard() {
     const [isAssigning, setIsAssigning] = useState(false);
     const [assignError, setAssignError] = useState('');
     const [selectedGroup, setSelectedGroup] = useState(null);
-
-    const [heatmapMode, setHeatmapMode] = useState('comments');
 
     const [fileViewModal, setFileViewModal] = useState({
         open: false,
@@ -1011,37 +1143,22 @@ export default function UserDashboard() {
         };
     }, [groupDetails]);
 
-    //  FORMAT INFO — robust: section.formatID OR formats context fallback
-    const sectionFormat = useMemo(() => {
-        const section = displayData.group?.section;
-        const formatRef = section?.formatID;
-
-        if (formatRef) {
-            if (typeof formatRef === 'object' && formatRef._id) {
-                return formatRef;
-            }
-            if (typeof formatRef === 'string' && formats && formats.length > 0) {
-                const found = formats.find(f => f._id === formatRef);
-                if (found) return found;
-            }
-        }
-
-        if (Array.isArray(formats) && formats.length > 0) {
-            return formats[0];
-        }
-
-        return null;
-    }, [displayData.group?.section, formats]);
-
-    const sectionName = displayData.group?.section?.name || null;
-
+    // ---------- CHART DATA (from statisticsCharts) ----------
     const commentsByTypeData = useMemo(() => {
         const raw = statisticsCharts?.commentsByType || [];
-        const palette = ['#1e3a8a', '#3b82f6', '#60a5fa', '#93c5fd', '#fbbf24', '#fde68a', '#fef3c7'];
         return raw.map((d, i) => ({
             label: d.label,
             value: d.count ?? d.value ?? 0,
-            color: palette[i % palette.length],
+            color: CHART_PALETTE[i % CHART_PALETTE.length],
+        }));
+    }, [statisticsCharts]);
+
+    const milestoneStatusData = useMemo(() => {
+        const colorMap = { Completed: '#1e3a8a', Pending: '#fbbf24' };
+        return (statisticsCharts?.milestoneStatus || []).map((d, i) => ({
+            label: d.label,
+            value: d.count ?? 0,
+            color: colorMap[d.label] || CHART_PALETTE[i % CHART_PALETTE.length],
         }));
     }, [statisticsCharts]);
 
@@ -1113,29 +1230,9 @@ export default function UserDashboard() {
         triggerToast(label || 'Copied to clipboard!');
     };
 
-    const getFileNameFromUrl = (url) => {
-        try {
-            const parts = url.split('/');
-            const lastPart = parts[parts.length - 1];
-            return decodeURIComponent(lastPart.split('?')[0] || 'document.pdf');
-        } catch {
-            return 'document.pdf';
-        }
+    const handleViewFile = ({ url, title, fileName }) => {
+        setFileViewModal({ open: true, url, title, fileName });
     };
-
-    //  HANDLE OPEN FORMAT — bukas modal viewer
-    const handleOpenFormat = useCallback((format) => {
-        if (!format?.fileUrl) {
-            triggerToast('No file URL available', 'error');
-            return;
-        }
-        setFileViewModal({
-            open: true,
-            url: format.fileUrl,
-            title: format.titleFormat || 'Manuscript Format',
-            fileName: getFileNameFromUrl(format.fileUrl),
-        });
-    }, []);
 
     const handleOpenAdviserModal = (type) => {
         setAdviserModalType(type);
@@ -1263,7 +1360,7 @@ export default function UserDashboard() {
                 )}
                 {statusDisplay.isApproved && (
                     <p className="text-[10px] text-blue-700">
-                         {type === 'adviser' ? 'Adviser' : 'Co-adviser'} has been approved and can now manage the group
+                        {type === 'adviser' ? 'Adviser' : 'Co-adviser'} has been approved and can now manage the group
                     </p>
                 )}
                 {statusDisplay.isRejected && (
@@ -1294,9 +1391,8 @@ export default function UserDashboard() {
 
     const { adviserDisplay, coadviserDisplay } = getCurrentAdviserDisplay();
 
-    const heatmapActivity = heatmapMode === 'comments'
-        ? (statisticsCharts?.commentActivityByDate || [])
-        : (statisticsCharts?.proposalActivityByDate || []);
+    const hasComments = (statisticsCharts?.recentComments || []).length > 0
+        || (statisticsCharts?.commentsByType || []).length > 0;
 
     return (
         <div className="min-h-screen font-sans bg-gradient-to-b from-blue-100 via-blue-50 to-sky-50 text-blue-950 transition-colors duration-200">
@@ -1325,7 +1421,7 @@ export default function UserDashboard() {
                 >
                     <div className="bg-white rounded-2xl shadow-2xl shadow-blue-900/20 max-w-md w-full mx-4 p-6 border border-blue-200">
                         <div className="flex items-center justify-between mb-4">
-                          
+
                             <div className="flex items-center gap-2">
                                 <div className="p-2 bg-blue-100 rounded-lg">
                                     <UserCog className="w-5 h-5 text-blue-900" />
@@ -1509,94 +1605,66 @@ export default function UserDashboard() {
                     onRefreshStatistics={() => RefreshStatistics()}
                 />
 
-                {/* ACTIVITY HEATMAP */}
-                {statisticsCards && (
-                    <div className="space-y-3">
-                        <div className="flex items-center gap-2 flex-wrap">
-                            <div className="p-1.5 bg-blue-100 rounded-lg">
-                                <Activity className="w-4 h-4 text-blue-900" />
-                            </div>
-                            <h3 className="text-sm font-bold text-blue-950 mr-2">
-                                Activity Heatmap
-                            </h3>
-                            <button
-                                type="button"
-                                onClick={() => setHeatmapMode('comments')}
-                                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 border ${heatmapMode === 'comments'
-                                    ? 'bg-yellow-400 text-blue-950 border-yellow-400 shadow-sm ring-2 ring-yellow-200'
-                                    : 'bg-white text-blue-700 border-blue-200 hover:bg-yellow-50'
-                                    }`}
-                            >
-                                <MessageSquare className="w-3.5 h-3.5" />
-                                Comments
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => setHeatmapMode('proposals')}
-                                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 border ${heatmapMode === 'proposals'
-                                    ? 'bg-blue-900 text-yellow-300 border-blue-900 shadow-sm ring-2 ring-yellow-300'
-                                    : 'bg-white text-blue-700 border-blue-200 hover:bg-blue-50'
-                                    }`}
-                            >
-                                <FileText className="w-3.5 h-3.5" />
-                                Proposals
-                            </button>
-                        </div>
-
-                        <ActivityHeatmap
-                            activityData={heatmapActivity}
-                            comments={statisticsCharts?.recentComments || []}
-                            loading={statisticsLoading}
-                            error={statisticsError}
-                            title={
-                                heatmapMode === 'comments'
-                                    ? 'Comments Activity Graph'
-                                    : 'Proposals Activity Graph'
-                            }
-                            subtitle={
-                                heatmapMode === 'comments'
-                                    ? 'Each square = a day with a comment (hover for details)'
-                                    : 'Each square = a day with proposal activity'
-                            }
-                            color={heatmapMode === 'comments' ? 'yellow' : 'blue'}
-                            unit={heatmapMode === 'comments' ? 'comment' : 'proposal'}
+                {statisticsCharts && (
+                    <>
+                        {/* MILESTONE SUMMARY */}
+                        <MilestoneSummaryStrip
+                            milestoneStatus={statisticsCharts.milestoneStatus || []}
+                            chapterRows={statisticsCharts.milestoneProgressByChapter || []}
+                            pendingRequired={statisticsCharts.pendingRequiredMilestones || []}
                         />
 
-                        {/*  FORMAT LINK — nasa ilalim ng heatmap */}
-                        {sectionFormat && sectionFormat.fileUrl && (
-                            <FormatLinkBar
-                                format={sectionFormat}
-                                onOpen={() => handleOpenFormat(sectionFormat)}
-                            />
-                        )}
-                    </div>
-                )}
+                        {/* ROW 1: PIES + CHAPTER PROGRESS */}
+                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                            <div className="min-h-[280px]">
+                                <PieChart
+                                    data={milestoneStatusData}
+                                    size={170}
+                                    thickness={38}
+                                    title="Milestone Status"
+                                    subtitle="Completed vs pending"
+                                />
+                            </div>
+                            <div className="h-[280px]">
+                                <ChapterProgressCard rows={statisticsCharts.milestoneProgressByChapter || []} />
+                            </div>
+                        </div>
 
-                {/* LEFT + RIGHT LAYOUT */}
-                {statisticsCards && (
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                        <div className="flex flex-col gap-6 h-[600px]">
-                            {statisticsCharts && (
-                                <div className="h-[280px] shrink-0">
+                        {/* ROW 2: COMBINED WAVE GRAPH */}
+                        <div>
+                            <MilestoneWaveCard
+                                chapters={statisticsCharts.milestoneProgressByChapter || []}
+                                recent={statisticsCharts.recentlyCompletedMilestones || []}
+                                pending={statisticsCharts.pendingRequiredMilestones || []}
+                            />
+                        </div>
+
+                        {/* ROW 3: FILES */}
+                        <div className="h-[420px]">
+                            <TopCommentedUrlsCard
+                                rows={statisticsCharts.commentsByUrl || []}
+                                onViewFile={handleViewFile}
+                            />
+                        </div>
+
+                        {/* ROW 4: COMMENTS (only when there is comment data) */}
+                        {hasComments && (
+                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                                <div className="min-h-[280px]">
                                     <PieChart
                                         data={commentsByTypeData}
-                                        size={200}
-                                        thickness={44}
+                                        size={170}
+                                        thickness={38}
                                         title="Comments by Type"
                                         subtitle="Distribution of annotation types"
                                     />
                                 </div>
-                            )}
-
-                            <div className="flex-1 min-h-0">
-                                <TopCommentedUrlsCard rows={statisticsCharts?.commentsByUrl || []} />
+                                <div className="h-[480px]">
+                                    <CommentsListCard comments={statisticsCharts.recentComments || []} />
+                                </div>
                             </div>
-                        </div>
-
-                        <div className="h-[600px] min-h-0">
-                            <CommentsListCard comments={statisticsCharts?.recentComments || []} />
-                        </div>
-                    </div>
+                        )}
+                    </>
                 )}
             </main>
 
@@ -1733,13 +1801,13 @@ export default function UserDashboard() {
                             </div>
                         </div>
                         <div className="flex-1 p-2 bg-blue-50/50 min-h-[500px]">
-                            {fileViewModal.url && fileViewModal.url.endsWith('.pdf') ? (
+                            {fileViewModal.url && /\.pdf($|\?)/i.test(fileViewModal.url) ? (
                                 <iframe
                                     src={fileViewModal.url}
                                     className="w-full h-[600px] rounded-lg bg-white border border-blue-200"
                                     title="PDF Viewer"
                                 />
-                            ) : fileViewModal.url && fileViewModal.url.match(/\.(jpeg|jpg|gif|png|webp|svg)$/) ? (
+                            ) : fileViewModal.url && fileViewModal.url.match(/\.(jpeg|jpg|gif|png|webp|svg)$/i) ? (
                                 <img
                                     src={fileViewModal.url}
                                     alt={fileViewModal.title || 'File preview'}

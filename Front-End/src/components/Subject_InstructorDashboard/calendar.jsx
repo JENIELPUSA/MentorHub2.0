@@ -43,6 +43,25 @@ const ACTIVITY_TYPE_COLORS = {
 const DEFAULT_ACTIVITY_TYPE = 'Pre-Oral Defense';
 
 // ============================================================
+// ROLE LABEL MAP  ← UI only; backend role values unchanged
+// ============================================================
+const ROLE_LABELS = {
+    adviser: 'Adviser',
+    'co-adviser': 'Co-Adviser',
+    panelist: 'Secretariat',
+    secretariat: 'Secretariat',
+};
+
+const getRoleLabel = (role) =>
+    ROLE_LABELS[(role || '').toLowerCase()] || role || '';
+
+// Roles na HINDI dapat lumabas sa Secretariat dropdown
+const NON_SECRETARIAT_ROLES = ['adviser', 'co-adviser'];
+
+const isAdviserRole = (role) =>
+    NON_SECRETARIAT_ROLES.includes((role || '').toLowerCase());
+
+// ============================================================
 // LOCAL CONSTANTS
 // ============================================================
 const MONTH_NAMES = [
@@ -317,12 +336,13 @@ const EventDetailsModal = ({ event, onClose, onSetReminder, onEdit, onDelete }) 
                     </div>
                 )}
 
+                {/* ✅ Secretariat (was Panelists) */}
                 {event.panelists?.length > 0 && (
                     <div className="flex items-start gap-3">
                         <UserCog className="w-5 h-5 text-blue-900 flex-shrink-0 mt-0.5" />
                         <div className="flex-1">
                             <p className="text-xs font-semibold text-slate-400 uppercase">
-                                Panelists ({event.panelists.length})
+                                Secretariat ({event.panelists.length})
                             </p>
                             <div className="flex flex-wrap gap-1.5 mt-1">
                                 {event.panelists.map((p, i) => {
@@ -437,11 +457,11 @@ const DeleteConfirmModal = ({ event, onConfirm, onClose, isDeleting }) => {
 };
 
 // ============================================================
-// DATE ASSIGNMENT MODAL  ← activityType added
+// DATE ASSIGNMENT MODAL
 // ============================================================
 const DateAssignmentModal = ({
     date, defenseEvents,
-    availableGroups, availablePanelists,
+    availableGroups, availablePanelists, secretariatOptions,
     selectedGroups, selectedPanelists,
     isGroupDropdownOpen, isPanelistDropdownOpen,
     groupDropdownRef, panelistDropdownRef,
@@ -457,10 +477,14 @@ const DateAssignmentModal = ({
 }) => {
     if (!date) return null;
 
+    // ✅ Dropdown list — excludes advisers/co-advisers.
+    // `availablePanelists` stays intact for resolving selected chips + edit preload.
+    const secretariatList = secretariatOptions ?? availablePanelists ?? [];
+
     const allGroupsSelected =
         availableGroups.length > 0 && selectedGroups.length === availableGroups.length;
     const allPanelistsSelected =
-        availablePanelists.length > 0 && selectedPanelists.length === availablePanelists.length;
+        secretariatList.length > 0 && selectedPanelists.length === secretariatList.length;
 
     const canSave =
         selectedGroups.length > 0 &&
@@ -541,7 +565,7 @@ const DateAssignmentModal = ({
                         <MapPin className="w-3.5 h-3.5" /> Event Details
                     </p>
 
-                    {/* ✅ Activity Type selector */}
+                    {/* Activity Type selector */}
                     <div>
                         <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">
                             Activity Type <span className="text-red-500">*</span>
@@ -695,11 +719,11 @@ const DateAssignmentModal = ({
                     )}
                 </div>
 
-                               {/* Panelist Selector */}
+                {/* ✅ Secretariat Selector — advisers hidden from dropdown */}
                 <div ref={panelistDropdownRef} className="relative">
                     <div className="flex items-center justify-between mb-2">
                         <label className="text-xs font-bold text-slate-400 uppercase tracking-wider">
-                            Assign Panelists ({selectedPanelists.length} selected)
+                            Assign Secretariat ({selectedPanelists.length} selected)
                         </label>
                         {selectedPanelists.length > 0 && (
                             <button onClick={onClearPanelists} className="text-xs font-semibold text-red-500 hover:text-red-700">Clear all</button>
@@ -711,8 +735,8 @@ const DateAssignmentModal = ({
                     >
                         <span className={`text-sm font-semibold ${selectedPanelists.length > 0 ? 'text-blue-950' : 'text-slate-400'}`}>
                             {selectedPanelists.length > 0
-                                ? `${selectedPanelists.length} panelist${selectedPanelists.length > 1 ? 's' : ''} selected`
-                                : 'Select panelists...'}
+                                ? `${selectedPanelists.length} secretariat member${selectedPanelists.length > 1 ? 's' : ''} selected`
+                                : 'Select secretariat members...'}
                         </span>
                         <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${isPanelistDropdownOpen ? 'rotate-180' : ''}`} />
                     </button>
@@ -721,19 +745,19 @@ const DateAssignmentModal = ({
                         <div className="absolute left-0 right-0 mt-1 bg-white rounded-xl shadow-lg border border-blue-100 z-20 max-h-56 overflow-y-auto">
                             <div className="px-3 py-2 bg-slate-50 border-b sticky top-0 flex items-center justify-between">
                                 <p className="text-xs font-bold text-slate-500 uppercase">
-                                    Available Panelists ({availablePanelists.length})
+                                    Available Secretariat ({secretariatList.length})
                                 </p>
                                 <button onClick={onSelectAllPanelists} className="text-xs font-semibold text-blue-900 hover:text-blue-700">
                                     {allPanelistsSelected ? 'Deselect All' : 'Select All'}
                                 </button>
                             </div>
 
-                            {availablePanelists.length === 0 ? (
+                            {secretariatList.length === 0 ? (
                                 <div className="p-4 text-center text-xs text-slate-400">
-                                    No panel members available
+                                    No secretariat members available
                                 </div>
                             ) : (
-                                availablePanelists.map((panelist) => {
+                                secretariatList.map((panelist) => {
                                     const isChecked = selectedPanelists.includes(panelist.name);
                                     return (
                                         <button
@@ -750,11 +774,8 @@ const DateAssignmentModal = ({
                                             <div className="flex-1 min-w-0">
                                                 <p className="text-sm font-semibold text-blue-950 truncate">{panelist.name}</p>
                                                 <p className="text-xs text-slate-500 truncate">
-                                                    <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold ${panelist.role === 'adviser'
-                                                        ? 'bg-blue-100 text-blue-800'
-                                                        : 'bg-yellow-100 text-yellow-800'
-                                                        }`}>
-                                                        {panelist.role?.toUpperCase()}
+                                                    <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold bg-yellow-100 text-yellow-800">
+                                                        {getRoleLabel(panelist.role)?.toUpperCase()}
                                                     </span>
                                                 </p>
                                             </div>
@@ -794,7 +815,6 @@ const DateAssignmentModal = ({
                             Assignment Summary
                         </p>
                         <div className="space-y-1.5 text-xs">
-                            {/* ✅ Activity Type row */}
                             <div className="flex items-start gap-2">
                                 <Tag className="w-3.5 h-3.5 text-blue-900 mt-0.5 flex-shrink-0" />
                                 <div>
@@ -828,7 +848,7 @@ const DateAssignmentModal = ({
                             <div className="flex items-start gap-2">
                                 <UserCog className="w-3.5 h-3.5 text-blue-900 mt-0.5 flex-shrink-0" />
                                 <div>
-                                    <span className="font-semibold text-slate-500">Panelists: </span>
+                                    <span className="font-semibold text-slate-500">Secretariat: </span>
                                     <span className="font-bold text-blue-950">
                                         {selectedPanelists.length > 0 ? selectedPanelists.join(', ') : 'None'}
                                     </span>
@@ -888,7 +908,6 @@ export default function Calendar() {
     const [eventLocation, setEventLocation] = useState('');
     const [eventStartTime, setEventStartTime] = useState('09:00');
     const [eventEndTime, setEventEndTime] = useState('11:00');
-    // ✅ activityType state
     const [eventActivityType, setEventActivityType] = useState(DEFAULT_ACTIVITY_TYPE);
     const panelistDropdownRef = useRef(null);
     const groupDropdownRef = useRef(null);
@@ -911,17 +930,24 @@ export default function Calendar() {
         [defenseGroups]
     );
 
+    // Full list — used for resolving selected chips + edit preload
     const availablePanelists = useMemo(
         () =>
             (panelMembers || []).map((member) => ({
                 id: member.userId,
                 name: member.fullName,
                 role: member.role,
-                department: member.role === 'adviser' ? 'Adviser' : 'Panelist',
+                department: member.role === 'adviser' ? 'Adviser' : 'Secretariat',
                 avatarUrl: member.avatarUrl || member.avatar?.url || null,
                 avatar: member.avatar || null,
             })),
         [panelMembers]
+    );
+
+    // ✅ Dropdown options — EXCLUDES advisers/co-advisers
+    const secretariatOptions = useMemo(
+        () => availablePanelists.filter((p) => !isAdviserRole(p.role)),
+        [availablePanelists]
     );
 
     // ============================================================
@@ -1013,7 +1039,7 @@ export default function Calendar() {
         setEventLocation('');
         setEventStartTime('09:00');
         setEventEndTime('11:00');
-        setEventActivityType(DEFAULT_ACTIVITY_TYPE); // ✅ reset activity type
+        setEventActivityType(DEFAULT_ACTIVITY_TYPE);
         setIsPanelistDropdownOpen(false);
         setIsGroupDropdownOpen(false);
         setEditingScheduleId(null);
@@ -1047,13 +1073,14 @@ export default function Calendar() {
         const groupNames = (raw.groupIds || []).map((g) => g.name).filter(Boolean);
         setSelectedGroups(groupNames);
 
+        // Keep attached panelists (including any adviser) so chips still render
         const panelistNames = (raw.panelistIds || [])
             .map((p) => buildFullName(p))
             .filter(Boolean);
         setSelectedPanelists(panelistNames);
 
         setEventLocation(raw.location || '');
-        setEventActivityType(raw.activityType || DEFAULT_ACTIVITY_TYPE); // ✅ preload
+        setEventActivityType(raw.activityType || DEFAULT_ACTIVITY_TYPE);
 
         const { start, end } = parseTimeRange(
             raw.timeRangeLabel || `${raw.startTime || ''} - ${raw.endTime || ''}`
@@ -1119,14 +1146,17 @@ export default function Calendar() {
         );
     }, [availableGroups]);
 
+    // ✅ Select All uses secretariat options only (advisers excluded)
     const selectAllPanelists = useCallback(() => {
         setSelectedPanelists((prev) =>
-            prev.length === availablePanelists.length ? [] : availablePanelists.map((p) => p.name)
+            prev.length === secretariatOptions.length
+                ? []
+                : secretariatOptions.map((p) => p.name)
         );
-    }, [availablePanelists]);
+    }, [secretariatOptions]);
 
     // ============================================================
-    // SAVE ASSIGNMENT — activityType included in payload ✅
+    // SAVE ASSIGNMENT — activityType included in payload
     // ============================================================
     const saveAssignment = useCallback(async () => {
         if (selectedGroups.length === 0 || selectedPanelists.length === 0) return;
@@ -1147,6 +1177,9 @@ export default function Calendar() {
             .filter((g) => selectedGroups.includes(g.name))
             .map((g) => g.id);
 
+        // ✅ Resolve only secretariat members (advisers excluded from IDs)
+        // but still allow legacy adviser attachments to be preserved if they
+        // were preloaded on edit. To be strict, switch to secretariatOptions.
         const panelistIds = availablePanelists
             .filter((p) => selectedPanelists.includes(p.name))
             .map((p) => p.id);
@@ -1157,7 +1190,7 @@ export default function Calendar() {
         const end12 = format12Hour(eventEndTime);
         const timeRange = `${start12} - ${end12}`;
 
-        // ✅ Payload now includes activityType (matches backend enum)
+        // ⚠️ panelistIds field name stays the same (backend contract)
         const payload = {
             activityType: eventActivityType,
             date: defenseDate,
@@ -1252,7 +1285,7 @@ export default function Calendar() {
                         </div>
                         <div>
                             <h3 className="text-sm font-extrabold text-yellow-400 tracking-tight">Academic Calendar</h3>
-                            <p className="text-[10px] text-blue-200 mt-0.5">Click any date to assign defense groups & panelists</p>
+                            <p className="text-[10px] text-blue-200 mt-0.5">Click any date to assign defense groups & secretariat</p>
                         </div>
                     </div>
                 </div>
@@ -1425,6 +1458,7 @@ export default function Calendar() {
                     defenseEvents={defenseEventsForModal}
                     availableGroups={availableGroups}
                     availablePanelists={availablePanelists}
+                    secretariatOptions={secretariatOptions}
                     selectedGroups={selectedGroups}
                     selectedPanelists={selectedPanelists}
                     isGroupDropdownOpen={isGroupDropdownOpen}

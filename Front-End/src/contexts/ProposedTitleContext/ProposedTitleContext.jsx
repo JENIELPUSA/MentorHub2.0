@@ -583,7 +583,7 @@ export const ProposedTitleProvider = ({ children }) => {
     // ============================
     const CreateProposedTitle = async (formData) => {
         try {
-            console.log("Submitting Proposed Title...");
+            console.log("Submitting Proposed Title...",formData);
 
             // Debug FormData
             if (formData instanceof FormData) {

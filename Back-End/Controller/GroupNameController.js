@@ -2,27 +2,18 @@ const AsyncErrorHandler = require("../Utils/AsyncErrorHandler");
 const GroupModel = require("../Models/GroupName");
 const mongoose = require("mongoose");
 const UserLoginSchema = require("../Models/LogInSchema")
-
 const ProposedTitle = require("../Models/ProposedTitle");
-
 const NotificationSchema = require("../Models/NotificationSchema");
-
-
-
-
-
-
-
 const Group = require("../Models/GroupName");
+const ChapterMilestoneModel =require ("../Models/ChapterMilestoneSchema")
+
 
 exports.createGroup = AsyncErrorHandler(async (req, res, next) => {
-    console.log("Create Group Called");
-    console.log(req.body);
-
-    const { name, sectionId } = req.body;
     const userId = req.user._id;
 
-    // Basic validation - name and sectionId lang ang required
+    const { name, sectionId } = req.body;
+
+    // Basic validation
     if (!name || !sectionId) {
         return res.status(400).json({
             success: false,
@@ -33,34 +24,102 @@ exports.createGroup = AsyncErrorHandler(async (req, res, next) => {
     try {
         // Check if group name already exists in the same section
         const existingName = await GroupModel.findOne({
-            name,
+            name: { $regex: `^${name.trim()}$`, $options: "i" },
             sectionId
         });
+
         if (existingName) {
-            return res.status(400).json({
+            return res.status(409).json({
                 success: false,
-                message: "A group with this name already exists in this section",
+                message: `Group name "${name}" already exists in this section.`,
             });
         }
 
-        // Create new group instance - name and sectionId lang
+        // =====================================================
+        // GET MILESTONE TEMPLATES
+        // ONLY SAME CREATED BY
+        // =====================================================
+        const milestoneTemplates = await ChapterMilestoneModel.find({
+            createdBy: userId,
+            groupId: null,
+            proposedTitleId: null
+        })
+            .sort({ createdAt: 1 })
+            .lean();
+
+        // =====================================================
+        // CREATE NEW GROUP
+        // =====================================================
         const group = new GroupModel({
-            name,
+            name: name.trim(),
             sectionId
         });
 
-        console.log("Group data before save:", group);
-        console.log("Referral code before save:", group.referralCode);
-
-        // Save the group - this will trigger the pre-save middleware
         await group.save();
 
-        console.log("Group saved successfully");
-        console.log("Generated referral code:", group.referralCode);
+        // =====================================================
+        // DUPLICATE MILESTONES
+        // IS PUBLISHED = TRUE IMMEDIATELY
+        // =====================================================
+        let duplicatedCount = 0;
 
-        // Populate the group with section details
+        if (milestoneTemplates.length > 0) {
+
+            const milestoneDuplicates = milestoneTemplates.map(template => ({
+
+                groupId: group._id,
+
+                createdBy: userId,
+
+                chapter: template.chapter,
+
+                milestones: (template.milestones || []).map(milestone => ({
+                    label: milestone.label,
+                    description: milestone.description || "",
+                    isRequired: milestone.isRequired,
+                    status: "Pending",
+
+                    // ALWAYS PUBLISHED WHEN DUPLICATED
+                    isPublished: true,
+
+                    completedAt: null,
+                    completedBy: null,
+                    notes: "",
+                    order: milestone.order
+                })),
+
+                isAllRequiredCompleted: false,
+                completedCount: 0,
+                totalCount: (template.milestones || []).length,
+                progressPercentage: 0
+            }));
+
+            const duplicatedMilestones =
+                await ChapterMilestoneModel.insertMany(
+                    milestoneDuplicates
+                );
+
+            duplicatedCount = duplicatedMilestones.length;
+
+            console.log("====================================");
+            console.log("GROUP MILESTONE DUPLICATION");
+            console.log("GROUP ID:", String(group._id));
+            console.log("CREATED BY:", String(userId));
+            console.log("TEMPLATE COUNT:", milestoneTemplates.length);
+            console.log("DUPLICATED COUNT:", duplicatedCount);
+            console.log("IS PUBLISHED:", true);
+            console.log("====================================");
+        }
+
+        // =====================================================
+        // POPULATE SECTION DETAILS
+        // =====================================================
         const populatedGroup = await GroupModel.aggregate([
-            { $match: { _id: group._id } },
+            {
+                $match: {
+                    _id: group._id
+                }
+            },
             {
                 $lookup: {
                     from: "sections",
@@ -71,7 +130,9 @@ exports.createGroup = AsyncErrorHandler(async (req, res, next) => {
             },
             {
                 $addFields: {
-                    sectionId: { $arrayElemAt: ["$sectionDetails", 0] }
+                    sectionId: {
+                        $arrayElemAt: ["$sectionDetails", 0]
+                    }
                 }
             },
             {
@@ -81,22 +142,31 @@ exports.createGroup = AsyncErrorHandler(async (req, res, next) => {
             }
         ]);
 
+        // =====================================================
+        // RESPONSE
+        // =====================================================
         return res.status(201).json({
-            status: "Success",
+            success: true,
             message: "Group created successfully",
-            data: populatedGroup[0] || group
+
+            data: populatedGroup[0] || group,
+
+            milestoneDuplication: {
+                success: true,
+                templateCount: milestoneTemplates.length,
+                duplicatedCount,
+                isPublished: true
+            }
         });
 
     } catch (error) {
-        console.error("Error creating group:", error);
-        console.error("Error stack:", error.stack);
 
-        // Check for duplicate key error
+        console.error("Error creating group:", error);
+
         if (error.code === 11000) {
-            const field = Object.keys(error.keyPattern)[0];
-            return res.status(400).json({
+            return res.status(409).json({
                 success: false,
-                message: `Duplicate ${field} error. Please try again.`
+                message: "Group name already exists in this section."
             });
         }
 
@@ -107,6 +177,8 @@ exports.createGroup = AsyncErrorHandler(async (req, res, next) => {
         });
     }
 });
+
+
 
 exports.DisplayGroups = AsyncErrorHandler(async (req, res) => {
     const page = parseInt(req.query.page) || 1;
@@ -408,203 +480,563 @@ exports.getSingleGroup = AsyncErrorHandler(async (req, res) => {
     }
 });
 
+
+
 exports.getgroupdetails = AsyncErrorHandler(async (req, res) => {
-    const { referredBy } = req.params;
+    try {
+        const { referredBy } = req.params;
 
-    console.log("referredBy:", referredBy);
+        console.log("referredBy:", referredBy);
 
-    const cleanReferralCode = referredBy ? referredBy.toUpperCase().trim() : '';
+        const cleanReferralCode = referredBy
+            ? referredBy.toUpperCase().trim()
+            : "";
 
-    // 1. Hanapin ang Group gamit ang Aggregation ($lookup)
-    const groupResult = await GroupModel.aggregate([
-        {
-            $match: { referralCode: cleanReferralCode }
-        },
-        {
-            $lookup: {
-                from: 'sections',
-                localField: 'sectionId',
-                foreignField: '_id',
-                as: 'section'
-            }
-        },
-        { $unwind: { path: '$section', preserveNullAndEmptyArrays: true } },
-        {
-            $lookup: {
-                from: 'subjects',
-                localField: 'section.subjectId',
-                foreignField: '_id',
-                as: 'section.subject'
-            }
-        },
-        { $unwind: { path: '$section.subject', preserveNullAndEmptyArrays: true } },
+        const groupResult = await GroupModel.aggregate([
 
-        // ==========================================
-        // 🔗 LOOKUP FOR FORMAT (through subject.formatID)
-        // ==========================================
-        {
-            $lookup: {
-                from: 'formats',
-                localField: 'section.subject.formatID',
-                foreignField: '_id',
-                as: 'section.subject.formatDetails'
-            }
-        },
-        {
-            $unwind: {
-                path: '$section.subject.formatDetails',
-                preserveNullAndEmptyArrays: true
-            }
-        },
+            // =====================================================
+            // 1. FIND GROUP
+            // =====================================================
+            {
+                $match: {
+                    referralCode: cleanReferralCode
+                }
+            },
 
-        // ==========================================
-        // 🔗 LOOKUP FOR FORMAT UPLOADER (optional)
-        // ==========================================
-        {
-            $lookup: {
-                from: 'userloginschemas',
-                localField: 'section.subject.formatDetails.uploadedBy',
-                foreignField: '_id',
-                as: 'section.subject.formatDetails.uploaderDetails'
-            }
-        },
-        {
-            $unwind: {
-                path: '$section.subject.formatDetails.uploaderDetails',
-                preserveNullAndEmptyArrays: true
-            }
-        },
+            // =====================================================
+            // 2. SECTION
+            // =====================================================
+            {
+                $lookup: {
+                    from: "sections",
+                    localField: "sectionId",
+                    foreignField: "_id",
+                    as: "section"
+                }
+            },
+            {
+                $unwind: {
+                    path: "$section",
+                    preserveNullAndEmptyArrays: true
+                }
+            },
 
-        {
-            $lookup: {
-                from: 'userlogins',
-                localField: 'members',
-                foreignField: '_id',
-                as: 'membersDetails'
-            }
-        },
-        {
-            $lookup: {
-                from: 'userlogins',
-                localField: 'assignedMentor',
-                foreignField: '_id',
-                as: 'assignedMentorDetails'
-            }
-        },
-        {
-            $project: {
-                _id: 1,
-                name: 1,
-                referralCode: 1,
-                approvedTitleId: 1,
-                createdAt: 1,
-                updatedAt: 1,
-                memberCount: { $size: { $ifNull: ['$members', []] } },
-                mentorCount: { $size: { $ifNull: ['$assignedMentor', []] } },
-                section: {
-                    _id: '$section._id',
-                    name: '$section.name',
-                    subject: {
-                        _id: '$section.subject._id',
-                        title: '$section.subject.title',
-                        createdBy: '$section.subject.createdBy',
-                        formatID: '$section.subject.formatID',
-                        createdAt: '$section.subject.createdAt',
-                        updatedAt: '$section.subject.updatedAt',
-                        // ==========================================
-                        // 🔗 FORMAT DETAILS (populated)
-                        // ==========================================
-                        formatDetails: {
-                            _id: '$section.subject.formatDetails._id',
-                            titleFormat: '$section.subject.formatDetails.titleFormat',
-                            description: '$section.subject.formatDetails.description',
-                            fileUrl: '$section.subject.formatDetails.fileUrl',
-                            type: '$section.subject.formatDetails.type',
-                            uploadedBy: {
-                                _id: '$section.subject.formatDetails.uploaderDetails._id',
-                                first_name: '$section.subject.formatDetails.uploaderDetails.first_name',
-                                last_name: '$section.subject.formatDetails.uploaderDetails.last_name',
-                                username: '$section.subject.formatDetails.uploaderDetails.username',
-                                email: '$section.subject.formatDetails.uploaderDetails.username',
-                                role: '$section.subject.formatDetails.uploaderDetails.role',
-                                // ⭐ ADDED AVATAR
-                                avatar: '$section.subject.formatDetails.uploaderDetails.avatar',
+            // =====================================================
+            // 3. SUBJECT
+            // =====================================================
+            {
+                $lookup: {
+                    from: "subjects",
+                    localField: "section.subjectId",
+                    foreignField: "_id",
+                    as: "section.subject"
+                }
+            },
+            {
+                $unwind: {
+                    path: "$section.subject",
+                    preserveNullAndEmptyArrays: true
+                }
+            },
+
+            // =====================================================
+            // 4. FORMAT
+            // =====================================================
+            {
+                $lookup: {
+                    from: "formats",
+                    localField: "section.subject.formatID",
+                    foreignField: "_id",
+                    as: "section.subject.formatDetails"
+                }
+            },
+            {
+                $unwind: {
+                    path: "$section.subject.formatDetails",
+                    preserveNullAndEmptyArrays: true
+                }
+            },
+
+            // =====================================================
+            // 5. FORMAT UPLOADER
+            // =====================================================
+            {
+                $lookup: {
+                    from: "userloginschemas",
+                    localField: "section.subject.formatDetails.uploadedBy",
+                    foreignField: "_id",
+                    as: "section.subject.formatDetails.uploaderDetails"
+                }
+            },
+            {
+                $unwind: {
+                    path: "$section.subject.formatDetails.uploaderDetails",
+                    preserveNullAndEmptyArrays: true
+                }
+            },
+
+            // =====================================================
+            // 6. MEMBERS
+            // =====================================================
+            {
+                $lookup: {
+                    from: "userlogins",
+                    localField: "members",
+                    foreignField: "_id",
+                    as: "membersDetails"
+                }
+            },
+
+            // =====================================================
+            // 7. ASSIGNED MENTORS
+            // =====================================================
+            {
+                $lookup: {
+                    from: "userlogins",
+                    localField: "assignedMentor",
+                    foreignField: "_id",
+                    as: "assignedMentorDetails"
+                }
+            },
+
+            // =====================================================
+            // 8. FIND PROPOSED TITLE USING GROUP ID
+            // =====================================================
+            {
+                $lookup: {
+                    from: "proposedtitles",
+                    let: {
+                        currentGroupId: "$_id"
+                    },
+                    pipeline: [
+                        {
+                            $match: {
+                                $expr: {
+                                    $eq: [
+                                        "$groupId",
+                                        "$$currentGroupId"
+                                    ]
+                                }
+                            }
+                        },
+                        {
+                            $project: {
+                                _id: 1,
+                                title: 1,
+                                groupId: 1,
+                                status: 1,
+                                titleUrlTracking: 1,
+                                createdAt: 1,
+                                updatedAt: 1
+                            }
+                        }
+                    ],
+                    as: "proposedTitleDetails"
+                }
+            },
+
+            // =====================================================
+            // 9. UNWIND PROPOSED TITLE
+            // =====================================================
+            {
+                $unwind: {
+                    path: "$proposedTitleDetails",
+                    preserveNullAndEmptyArrays: true
+                }
+            },
+
+            // =====================================================
+            // 10. UNWIND TITLE URL TRACKING
+            // =====================================================
+            {
+                $unwind: {
+                    path: "$proposedTitleDetails.titleUrlTracking",
+                    preserveNullAndEmptyArrays: true
+                }
+            },
+
+            // =====================================================
+            // 11. MATCH CHAPTER MILESTONE
+            //     RETURN ALL CHAPTER MILESTONE DETAILS
+            // =====================================================
+            {
+                $lookup: {
+                    from: "chaptermilestones",
+
+                    let: {
+                        chapterMilestoneId:
+                            "$proposedTitleDetails.titleUrlTracking.chapter_milestone",
+
+                        subMilestoneId:
+                            "$proposedTitleDetails.titleUrlTracking.subMilestoneId"
+                    },
+
+                    pipeline: [
+                        {
+                            $match: {
+                                $expr: {
+                                    $eq: [
+                                        "$_id",
+                                        "$$chapterMilestoneId"
+                                    ]
+                                }
+                            }
+                        },
+
+                        // MATCH THE SPECIFIC SUB-MILESTONE
+                        // WITHOUT REMOVING OTHER MILESTONES
+                        {
+                            $addFields: {
+                                matchedMilestone: {
+                                    $arrayElemAt: [
+                                        {
+                                            $filter: {
+                                                input: {
+                                                    $ifNull: [
+                                                        "$milestones",
+                                                        []
+                                                    ]
+                                                },
+                                                as: "item",
+                                                cond: {
+                                                    $eq: [
+                                                        "$$item._id",
+                                                        "$$subMilestoneId"
+                                                    ]
+                                                }
+                                            }
+                                        },
+                                        0
+                                    ]
+                                }
+                            }
+                        },
+
+                        // RETURN ALL SCHEMA FIELDS
+                        {
+                            $project: {
+                                _id: 1,
+
+                                proposedTitleId: 1,
+                                groupId: 1,
+                                createdBy: 1,
+                                chapter: 1,
+
+                                milestones: 1,
+
+                                isAllRequiredCompleted: 1,
+                                completedCount: 1,
+                                totalCount: 1,
+                                progressPercentage: 1,
+
+                                createdAt: 1,
+                                updatedAt: 1,
+
+                                // SPECIFIC MATCHED MILESTONE
+                                matchedMilestone: 1
+                            }
+                        }
+                    ],
+
+                    as: "matchedChapterMilestone"
+                }
+            },
+
+            // =====================================================
+            // 12. BUILD UPLOAD DATA
+            // =====================================================
+            {
+                $addFields: {
+                    milestoneUpload: {
+                        $cond: [
+                            {
+                                $and: [
+                                    {
+                                        $ne: [
+                                            "$proposedTitleDetails._id",
+                                            null
+                                        ]
+                                    },
+                                    {
+                                        $ne: [
+                                            "$proposedTitleDetails.titleUrlTracking",
+                                            null
+                                        ]
+                                    }
+                                ]
                             },
-                            createdAt: '$section.subject.formatDetails.createdAt',
-                            updatedAt: '$section.subject.formatDetails.updatedAt'
-                        }
+                            {
+                                proposedTitleId:
+                                    "$proposedTitleDetails._id",
+
+                                title:
+                                    "$proposedTitleDetails.title",
+
+                                chapter:
+                                    "$proposedTitleDetails.titleUrlTracking.chapter",
+
+                                chapterMilestoneId:
+                                    "$proposedTitleDetails.titleUrlTracking.chapter_milestone",
+
+                                subMilestoneId:
+                                    "$proposedTitleDetails.titleUrlTracking.subMilestoneId",
+
+                                milestoneId:
+                                    "$proposedTitleDetails.titleUrlTracking.milestoneId",
+
+                                milestoneIds:
+                                    "$proposedTitleDetails.titleUrlTracking.milestoneIds",
+
+                                milestoneLabel:
+                                    "$proposedTitleDetails.titleUrlTracking.milestoneLabel",
+
+                                url:
+                                    "$proposedTitleDetails.titleUrlTracking.url",
+
+                                urls:
+                                    "$proposedTitleDetails.titleUrlTracking.urls",
+
+                                fileName:
+                                    "$proposedTitleDetails.titleUrlTracking.fileName",
+
+                                remarks:
+                                    "$proposedTitleDetails.titleUrlTracking.remarks",
+
+                                // PROPOSED TITLE UPLOAD STATUS
+                                status:
+                                    "$proposedTitleDetails.titleUrlTracking.status",
+
+                                uploadedBy:
+                                    "$proposedTitleDetails.titleUrlTracking.uploadedBy",
+
+                                uploadedAt:
+                                    "$proposedTitleDetails.titleUrlTracking.uploadedAt",
+
+                                // MATCHED MILESTONE STATUS
+                                milestoneStatus: {
+                                    $arrayElemAt: [
+                                        "$matchedChapterMilestone.matchedMilestone.status",
+                                        0
+                                    ]
+                                },
+
+                                // COMPLETE CHAPTER MILESTONE DOCUMENT
+                                chapterMilestone: {
+                                    $arrayElemAt: [
+                                        "$matchedChapterMilestone",
+                                        0
+                                    ]
+                                }
+                            },
+                            null
+                        ]
                     }
-                },
-                members: {
-                    $map: {
-                        input: '$membersDetails',
-                        as: 'm',
-                        in: {
-                            _id: '$$m._id',
-                            first_name: '$$m.first_name',
-                            last_name: '$$m.last_name',
-                            email: '$$m.username',
-                            // ⭐ ADDED AVATAR
-                            avatar: '$$m.avatar',
-                        }
+                }
+            },
+
+            // =====================================================
+            // 13. GROUP UPLOADS
+            // =====================================================
+            {
+                $group: {
+                    _id: "$_id",
+
+                    groupData: {
+                        $first: "$$ROOT"
+                    },
+
+                    milestoneUploads: {
+                        $push: "$milestoneUpload"
                     }
-                },
-                assignedMentor: {
-                    $map: {
-                        input: '$assignedMentorDetails',
-                        as: 'mentor',
-                        in: {
-                            _id: '$$mentor._id',
-                            first_name: '$$mentor.first_name',
-                            last_name: '$$mentor.last_name',
-                            email: '$$mentor.username',
-                            // ⭐ ADDED AVATAR
-                            avatar: '$$mentor.avatar',
+                }
+            },
+
+            // =====================================================
+            // 14. FILTER NULL UPLOADS
+            // =====================================================
+            {
+                $addFields: {
+                    "groupData.milestoneUploads": {
+                        $filter: {
+                            input: "$milestoneUploads",
+                            as: "upload",
+                            cond: {
+                                $ne: [
+                                    "$$upload",
+                                    null
+                                ]
+                            }
                         }
                     }
                 }
+            },
+
+            // =====================================================
+            // 15. RESTORE GROUP ROOT
+            // =====================================================
+            {
+                $replaceRoot: {
+                    newRoot: "$groupData"
+                }
+            },
+
+            // =====================================================
+            // 16. FINAL PROJECT
+            // =====================================================
+            {
+                $project: {
+                    _id: 1,
+                    name: 1,
+                    referralCode: 1,
+                    approvedTitleId: 1,
+                    createdAt: 1,
+                    updatedAt: 1,
+
+                    memberCount: {
+                        $size: {
+                            $ifNull: ["$members", []]
+                        }
+                    },
+
+                    mentorCount: {
+                        $size: {
+                            $ifNull: ["$assignedMentor", []]
+                        }
+                    },
+
+                    section: {
+                        _id: "$section._id",
+                        name: "$section.name",
+
+                        subject: {
+                            _id: "$section.subject._id",
+                            title: "$section.subject.title",
+                            createdBy: "$section.subject.createdBy",
+                            formatID: "$section.subject.formatID",
+                            createdAt: "$section.subject.createdAt",
+                            updatedAt: "$section.subject.updatedAt",
+
+                            formatDetails: {
+                                _id: "$section.subject.formatDetails._id",
+                                titleFormat: "$section.subject.formatDetails.titleFormat",
+                                description: "$section.subject.formatDetails.description",
+                                fileUrl: "$section.subject.formatDetails.fileUrl",
+                                type: "$section.subject.formatDetails.type",
+
+                                uploadedBy: {
+                                    _id: "$section.subject.formatDetails.uploaderDetails._id",
+                                    first_name: "$section.subject.formatDetails.uploaderDetails.first_name",
+                                    last_name: "$section.subject.formatDetails.uploaderDetails.last_name",
+                                    username: "$section.subject.formatDetails.uploaderDetails.username",
+                                    email: "$section.subject.formatDetails.uploaderDetails.username",
+                                    role: "$section.subject.formatDetails.uploaderDetails.role",
+                                    avatar: "$section.subject.formatDetails.uploaderDetails.avatar"
+                                },
+
+                                createdAt: "$section.subject.formatDetails.createdAt",
+                                updatedAt: "$section.subject.formatDetails.updatedAt"
+                            }
+                        }
+                    },
+
+                    members: {
+                        $map: {
+                            input: "$membersDetails",
+                            as: "m",
+                            in: {
+                                _id: "$$m._id",
+                                first_name: "$$m.first_name",
+                                last_name: "$$m.last_name",
+                                email: "$$m.username",
+                                avatar: "$$m.avatar"
+                            }
+                        }
+                    },
+
+                    assignedMentor: {
+                        $map: {
+                            input: "$assignedMentorDetails",
+                            as: "mentor",
+                            in: {
+                                _id: "$$mentor._id",
+                                first_name: "$$mentor.first_name",
+                                last_name: "$$mentor.last_name",
+                                email: "$$mentor.username",
+                                avatar: "$$mentor.avatar"
+                            }
+                        }
+                    },
+
+                    milestoneUploads: 1
+                }
             }
+        ]);
+
+        // =========================================================
+        // 17. GET REFERRED USERS
+        // =========================================================
+        const users = await UserLoginSchema.find({
+            referredBy: cleanReferralCode
+        });
+
+        if (
+            (!groupResult || groupResult.length === 0) &&
+            (!users || users.length === 0)
+        ) {
+            return res.status(404).json({
+                status: "fail",
+                message: "No group or users found with this referral code",
+                referralCode: referredBy
+            });
         }
-    ]);
 
-    // 2. Hanapin ang LAHAT ng users na nag-register gamit ang referral code na ito
-    const users = await UserLoginSchema.find({ referredBy: cleanReferralCode });
+        // =========================================================
+        // 18. FORMAT USERS
+        // =========================================================
+        const formattedUsers = users.map(user => ({
+            id: user._id,
+            first_name: user.first_name,
+            last_name: user.last_name,
+            middle_name: user.middle_name,
+            suffix: user.suffix,
+            username: user.username,
+            email: user.username,
+            role: user.role,
+            status: user.status,
+            referredBy: user.referredBy,
+            avatar: user.avatar || {
+                url: "",
+                public_id: ""
+            },
+            createdAt: user.createdAt,
+            updatedAt: user.updatedAt
+        }));
 
-    if ((!groupResult || groupResult.length === 0) && (!users || users.length === 0)) {
-        return res.status(404).json({
-            status: "fail",
-            message: "No group or users found with this referral code",
-            referralCode: referredBy
+        // =========================================================
+        // 19. RESPONSE
+        // =========================================================
+        return res.status(200).json({
+            status: "success",
+            message: `Group details and referred users retrieved for code: ${cleanReferralCode}`,
+            userCount: formattedUsers.length,
+            group: groupResult.length > 0
+                ? groupResult[0]
+                : null,
+            referredUsers: formattedUsers
+        });
+
+    } catch (error) {
+        console.error("getgroupdetails error:", error);
+
+        return res.status(500).json({
+            status: "error",
+            message: "Failed to retrieve group details",
+            error: error.message
         });
     }
-
-    // 3. I-format ang data ng bawat user (kasama ang avatar)
-    const formattedUsers = users.map(user => ({
-        id: user._id,
-        first_name: user.first_name,
-        last_name: user.last_name,
-        middle_name: user.middle_name,
-        suffix: user.suffix,
-        username: user.username,
-        email: user.username,
-        role: user.role,
-        status: user.status,
-        referredBy: user.referredBy,
-        // ⭐ ADDED AVATAR
-        avatar: user.avatar || { url: "", public_id: "" },
-        createdAt: user.createdAt,
-        updatedAt: user.updatedAt
-    }));
-
-    // 4. Ibalik ang pinag-isang JSON Response
-    res.status(200).json({
-        status: "success",
-        message: `Group details and referred users retrieved for code: ${cleanReferralCode}`,
-        userCount: formattedUsers.length,
-        group: groupResult.length > 0 ? groupResult[0] : null,
-        referredUsers: formattedUsers
-    });
 });
+
+
 
 exports.updateGroup = AsyncErrorHandler(async (req, res) => {
     const { name, referralCode, sectionId, members, assignedMentor, approvedTitleId } = req.body;
@@ -736,268 +1168,267 @@ exports.updateGroup = AsyncErrorHandler(async (req, res) => {
 
 
 exports.Approved_and_Reject = AsyncErrorHandler(async (req, res) => {
-  try {
-    const { referralCode } = req.params;
-    const { status } = req.body;
-    const userId = req.user?._id;
-
-    // =========================================================
-    // VALIDATIONS
-    // =========================================================
-    if (!userId) {
-      return res.status(400).json({
-        status: "fail",
-        message: "userId is required.",
-      });
-    }
-
-    if (!status) {
-      return res.status(400).json({
-        status: "fail",
-        message: "Status is required.",
-      });
-    }
-
-    if (!["confirm", "rejected"].includes(status)) {
-      return res.status(400).json({
-        status: "fail",
-        message: "Status must be either confirm or rejected.",
-      });
-    }
-
-    if (!referralCode || !referralCode.trim()) {
-      return res.status(400).json({
-        status: "fail",
-        message: "Referral code is required.",
-      });
-    }
-
-    // =========================================================
-    // FIND GROUP
-    // =========================================================
-    const existingGroup = await GroupModel.findOne({
-      referralCode: referralCode.toUpperCase().trim(),
-    });
-
-    if (!existingGroup) {
-      return res.status(404).json({
-        status: "fail",
-        message: "Group not found.",
-      });
-    }
-
-    // =========================================================
-    // DETERMINE ACTOR + UPDATE STATUS
-    // =========================================================
-    let actorRole = null;
-
-    if (
-      existingGroup.adviserId &&
-      existingGroup.adviserId.toString() === userId.toString()
-    ) {
-      existingGroup.adviserStatus = status;
-      actorRole = "adviser";
-    } else if (
-      existingGroup.coadviserId &&
-      existingGroup.coadviserId.toString() === userId.toString()
-    ) {
-      existingGroup.coadviserStatus = status;
-      actorRole = "co-adviser";
-    } else {
-      return res.status(403).json({
-        status: "fail",
-        message:
-          "The provided userId is not the adviser or co-adviser of this group.",
-      });
-    }
-
-    await existingGroup.save();
-
-    // =========================================================
-    // ✅ NOTIFY — SAME LOGIC AS createProposedTitle
-    //    Recipients: role === "subject_instructor" + role === "student"
-    //    via UserLoginSchema (referredBy = group.referralCode)
-    // =========================================================
     try {
-      const io = req.app.get("io");
+        const { referralCode } = req.params;
+        const { status } = req.body;
+        const userId = req.user?._id;
 
-      console.log("════════════════════════════════════════");
-      console.log("📬 [NOTIFY] APPROVED/REJECT DEBUG");
-      console.log("────────────────────────────────────────");
-      console.log("🆔 groupId:", existingGroup._id);
-      console.log("📛 groupName:", existingGroup.name || "(not found)");
-      console.log("🔑 referralCode:", existingGroup.referralCode);
-      console.log("🎭 actorRole:", actorRole);
-      console.log("📊 status:", status);
+        // =========================================================
+        // VALIDATIONS
+        // =========================================================
+        if (!userId) {
+            return res.status(400).json({
+                status: "fail",
+                message: "userId is required.",
+            });
+        }
 
-      const referralCodeValue = existingGroup.referralCode || null;
+        if (!status) {
+            return res.status(400).json({
+                status: "fail",
+                message: "Status is required.",
+            });
+        }
 
-      // -------------------------------------------------------
-      // 1) COLLECT RECIPIENTS — Student + Subject Instructor ONLY
-      // -------------------------------------------------------
-      const recipientIds = new Set();
+        if (!["confirm", "rejected"].includes(status)) {
+            return res.status(400).json({
+                status: "fail",
+                message: "Status must be either confirm or rejected.",
+            });
+        }
 
-      if (referralCodeValue) {
-        // (a) subject_instructor(s) attached sa referralCode
-        const subjectInstructors = await UserLoginSchema.find({
-          referredBy: referralCodeValue,
-          role: "subject_instructor",
-          status: "Active",
-        }).select("_id username first_name last_name");
+        if (!referralCode || !referralCode.trim()) {
+            return res.status(400).json({
+                status: "fail",
+                message: "Referral code is required.",
+            });
+        }
 
-        console.log("────────────────────────────────────────");
-        console.log(
-          `👨‍🏫 Subject Instructors matched: ${subjectInstructors.length}`
-        );
-        subjectInstructors.forEach((u, i) => {
-          console.log(
-            `   ${i + 1}. ${u._id} | ${u.username} | ${u.first_name} ${u.last_name}`
-          );
-          recipientIds.add(u._id.toString());
+        // =========================================================
+        // FIND GROUP
+        // =========================================================
+        const existingGroup = await GroupModel.findOne({
+            referralCode: referralCode.toUpperCase().trim(),
         });
 
-        // (b) student(s) attached sa referralCode
-        const students = await UserLoginSchema.find({
-          referredBy: referralCodeValue,
-          role: "student",
-          status: "Active",
-        }).select("_id username first_name last_name");
+        if (!existingGroup) {
+            return res.status(404).json({
+                status: "fail",
+                message: "Group not found.",
+            });
+        }
 
-        console.log("────────────────────────────────────────");
-        console.log(`🎓 Students matched: ${students.length}`);
-        students.forEach((u, i) => {
-          console.log(
-            `   ${i + 1}. ${u._id} | ${u.username} | ${u.first_name} ${u.last_name}`
-          );
-          recipientIds.add(u._id.toString());
-        });
-      } else {
-        console.log("⚠️  Walang referralCode — walang recipients");
-      }
+        // =========================================================
+        // DETERMINE ACTOR + UPDATE STATUS
+        // =========================================================
+        let actorRole = null;
 
-      console.log("────────────────────────────────────────");
-      console.log(`🎯 TOTAL SPECIFIC RECIPIENTS: ${recipientIds.size}`);
-      console.log("📋 Final IDs:", [...recipientIds]);
+        if (
+            existingGroup.adviserId &&
+            existingGroup.adviserId.toString() === userId.toString()
+        ) {
+            existingGroup.adviserStatus = status;
+            actorRole = "adviser";
+        } else if (
+            existingGroup.coadviserId &&
+            existingGroup.coadviserId.toString() === userId.toString()
+        ) {
+            existingGroup.coadviserStatus = status;
+            actorRole = "co-adviser";
+        } else {
+            return res.status(403).json({
+                status: "fail",
+                message:
+                    "The provided userId is not the adviser or co-adviser of this group.",
+            });
+        }
 
-      // -------------------------------------------------------
-      // 2) INSERT + EMIT (per specific user)
-      // -------------------------------------------------------
-      if (recipientIds.size > 0) {
-        const isConfirm = status === "confirm";
+        await existingGroup.save();
 
-        const notifTitle = isConfirm
-          ? "Group Adviser Confirmed"
-          : "Group Adviser Rejected";
-
-        const notifMessage = isConfirm
-          ? `${actorRole === "adviser" ? "Adviser" : "Co-adviser"} confirmed for group "${existingGroup.name || existingGroup.referralCode}".`
-          : `${actorRole === "adviser" ? "Adviser" : "Co-adviser"} rejected for group "${existingGroup.name || existingGroup.referralCode}".`;
-
-        const notifType = isConfirm ? "GroupConfirmed" : "GroupRejected";
-        const notifPriority = isConfirm ? "Normal" : "High";
-        const notifActionUrl = `/groups/${existingGroup._id}`;
-
-        const notifications = [...recipientIds].map((rid) => ({
-          groupId: existingGroup._id,
-          recipient: [rid],
-          uploadedBy: [userId],
-          type: notifType,
-          title: notifTitle,        // ✅ pareho sa socket
-          message: notifMessage,    // ✅ pareho sa socket
-          referenceId: existingGroup._id,
-          referenceModel: "Group",
-          actionUrl: notifActionUrl,
-          priority: notifPriority,
-          metadata: {
-            groupId: existingGroup._id,
-            referralCode: existingGroup.referralCode,
-            actorRole,
-            actorId: userId,
-            status, // "confirm" | "rejected"
-          },
-          isRead: false,
-        }));
-
-        const saved = await NotificationSchema.insertMany(notifications);
-        console.log(`✅ [NOTIFY] Inserted ${saved.length} notifications`);
-
-        // -----------------------------------------------------
-        // SOCKET — parehong message, specific user room
-        // -----------------------------------------------------
+        // =========================================================
+        // ✅ NOTIFY — SAME LOGIC AS createProposedTitle
+        //    Recipients: role === "subject_instructor" + role === "student"
+        //    via UserLoginSchema (referredBy = group.referralCode)
+        // =========================================================
         try {
-          if (io) {
-            saved.forEach((notif) => {
-              const targetRoom = `user:${notif.recipient[0]}`;
-              io.to(targetRoom).emit("notification:new", {
-                data: notif,
-                // ✅ Pareho sa DB
-                title: notifTitle,
-                message: notifMessage,
-                type: notifType,
-                priority: notifPriority,
-                actionUrl: notifActionUrl,
-                referenceId: existingGroup._id,
-                referenceModel: "Group",
-                // Extra context
+            const io = req.app.get("io");
+
+            console.log("════════════════════════════════════════");
+            console.log("📬 [NOTIFY] APPROVED/REJECT DEBUG");
+            console.log("────────────────────────────────────────");
+            console.log("🆔 groupId:", existingGroup._id);
+            console.log("📛 groupName:", existingGroup.name || "(not found)");
+            console.log("🔑 referralCode:", existingGroup.referralCode);
+            console.log("🎭 actorRole:", actorRole);
+            console.log("📊 status:", status);
+
+            const referralCodeValue = existingGroup.referralCode || null;
+
+            // -------------------------------------------------------
+            // 1) COLLECT RECIPIENTS — Student + Subject Instructor ONLY
+            // -------------------------------------------------------
+            const recipientIds = new Set();
+
+            if (referralCodeValue) {
+                // (a) subject_instructor(s) attached sa referralCode
+                const subjectInstructors = await UserLoginSchema.find({
+                    referredBy: referralCodeValue,
+                    role: "subject_instructor",
+                    status: "Active",
+                }).select("_id username first_name last_name");
+
+                console.log("────────────────────────────────────────");
+                console.log(
+                    `👨‍🏫 Subject Instructors matched: ${subjectInstructors.length}`
+                );
+                subjectInstructors.forEach((u, i) => {
+                    console.log(
+                        `   ${i + 1}. ${u._id} | ${u.username} | ${u.first_name} ${u.last_name}`
+                    );
+                    recipientIds.add(u._id.toString());
+                });
+
+                // (b) student(s) attached sa referralCode
+                const students = await UserLoginSchema.find({
+                    referredBy: referralCodeValue,
+                    role: "student",
+                    status: "Active",
+                }).select("_id username first_name last_name");
+
+                console.log("────────────────────────────────────────");
+                console.log(`🎓 Students matched: ${students.length}`);
+                students.forEach((u, i) => {
+                    console.log(
+                        `   ${i + 1}. ${u._id} | ${u.username} | ${u.first_name} ${u.last_name}`
+                    );
+                    recipientIds.add(u._id.toString());
+                });
+            } else {
+                console.log("⚠️  Walang referralCode — walang recipients");
+            }
+
+            console.log("────────────────────────────────────────");
+            console.log(`🎯 TOTAL SPECIFIC RECIPIENTS: ${recipientIds.size}`);
+            console.log("📋 Final IDs:", [...recipientIds]);
+
+            // -------------------------------------------------------
+            // 2) INSERT + EMIT (per specific user)
+            // -------------------------------------------------------
+            if (recipientIds.size > 0) {
+                const isConfirm = status === "confirm";
+
+                const notifTitle = isConfirm
+                    ? "Group Adviser Confirmed"
+                    : "Group Adviser Rejected";
+
+                const notifMessage = isConfirm
+                    ? `${actorRole === "adviser" ? "Adviser" : "Co-adviser"} confirmed for group "${existingGroup.name || existingGroup.referralCode}".`
+                    : `${actorRole === "adviser" ? "Adviser" : "Co-adviser"} rejected for group "${existingGroup.name || existingGroup.referralCode}".`;
+
+                const notifType = isConfirm ? "GroupConfirmed" : "GroupRejected";
+                const notifPriority = isConfirm ? "Normal" : "High";
+                const notifActionUrl = `/groups/${existingGroup._id}`;
+
+                const notifications = [...recipientIds].map((rid) => ({
+                    groupId: existingGroup._id,
+                    recipient: [rid],
+                    uploadedBy: [userId],
+                    type: notifType,
+                    title: notifTitle,        // ✅ pareho sa socket
+                    message: notifMessage,    // ✅ pareho sa socket
+                    referenceId: existingGroup._id,
+                    referenceModel: "Group",
+                    actionUrl: notifActionUrl,
+                    priority: notifPriority,
+                    metadata: {
+                        groupId: existingGroup._id,
+                        referralCode: existingGroup.referralCode,
+                        actorRole,
+                        actorId: userId,
+                        status, // "confirm" | "rejected"
+                    },
+                    isRead: false,
+                }));
+
+                const saved = await NotificationSchema.insertMany(notifications);
+                console.log(`✅ [NOTIFY] Inserted ${saved.length} notifications`);
+
+                // -----------------------------------------------------
+                // SOCKET — parehong message, specific user room
+                // -----------------------------------------------------
+                try {
+                    if (io) {
+                        saved.forEach((notif) => {
+                            const targetRoom = `user:${notif.recipient[0]}`;
+                            io.to(targetRoom).emit("notification:new", {
+                                data: notif,
+                                // ✅ Pareho sa DB
+                                title: notifTitle,
+                                message: notifMessage,
+                                type: notifType,
+                                priority: notifPriority,
+                                actionUrl: notifActionUrl,
+                                referenceId: existingGroup._id,
+                                referenceModel: "Group",
+                                // Extra context
+                                groupId: existingGroup._id,
+                                referralCode: existingGroup.referralCode,
+                                actorRole,
+                                status,
+                                createdBy: {
+                                    userId: req.user?._id,
+                                    role: req.user?.role,
+                                    username: req.user?.username,
+                                },
+                                timestamp: new Date(),
+                            });
+                            console.log(
+                                `📡 [SOCKET] Emitted → ${targetRoom} | "${notifMessage}"`
+                            );
+                        });
+                    } else {
+                        console.warn("⚠️  Walang io instance — skip socket emit");
+                    }
+                } catch (socketErr) {
+                    console.error(
+                        "[SOCKET] Approved_and_Reject emit error:",
+                        socketErr.message
+                    );
+                }
+            } else {
+                console.log("⚠️  Walang recipients — walang notification na na-save");
+            }
+
+            console.log("════════════════════════════════════════\n");
+        } catch (notifyErr) {
+            console.error("[NOTIFY] Approved_and_Reject error:", notifyErr);
+        }
+
+        // =========================================================
+        // RESPONSE
+        // =========================================================
+        return res.status(200).json({
+            status: "success",
+            message: `${actorRole === "adviser" ? "Adviser" : "Co-adviser"
+                } status successfully updated to ${status}.`,
+            data: {
                 groupId: existingGroup._id,
                 referralCode: existingGroup.referralCode,
-                actorRole,
-                status,
-                createdBy: {
-                  userId: req.user?._id,
-                  role: req.user?.role,
-                  username: req.user?.username,
-                },
-                timestamp: new Date(),
-              });
-              console.log(
-                `📡 [SOCKET] Emitted → ${targetRoom} | "${notifMessage}"`
-              );
-            });
-          } else {
-            console.warn("⚠️  Walang io instance — skip socket emit");
-          }
-        } catch (socketErr) {
-          console.error(
-            "[SOCKET] Approved_and_Reject emit error:",
-            socketErr.message
-          );
-        }
-      } else {
-        console.log("⚠️  Walang recipients — walang notification na na-save");
-      }
+                userId,
+                role: actorRole,
+                adviserStatus: existingGroup.adviserStatus,
+                coadviserStatus: existingGroup.coadviserStatus,
+            },
+        });
+    } catch (error) {
+        console.error("Error in Approved_and_Reject:", error);
 
-      console.log("════════════════════════════════════════\n");
-    } catch (notifyErr) {
-      console.error("[NOTIFY] Approved_and_Reject error:", notifyErr);
+        return res.status(500).json({
+            status: "error",
+            message: "An error occurred while updating the group status.",
+            error: error.message,
+        });
     }
-
-    // =========================================================
-    // RESPONSE
-    // =========================================================
-    return res.status(200).json({
-      status: "success",
-      message: `${
-        actorRole === "adviser" ? "Adviser" : "Co-adviser"
-      } status successfully updated to ${status}.`,
-      data: {
-        groupId: existingGroup._id,
-        referralCode: existingGroup.referralCode,
-        userId,
-        role: actorRole,
-        adviserStatus: existingGroup.adviserStatus,
-        coadviserStatus: existingGroup.coadviserStatus,
-      },
-    });
-  } catch (error) {
-    console.error("Error in Approved_and_Reject:", error);
-
-    return res.status(500).json({
-      status: "error",
-      message: "An error occurred while updating the group status.",
-      error: error.message,
-    });
-  }
 });
 
 

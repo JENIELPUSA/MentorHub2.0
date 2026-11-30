@@ -9,7 +9,6 @@ import PublicRoute from "./components/PublicRoute/PublicRoute";
 import ResetPassword from "./components/Login/ResetPassword";
 import UserManagement from "./components/UserManagement/usermanagement";
 import SubjectManagement from "./components/SubjectManagement/subjectManagement";
-import GroupDashboard from "./components/SubjectManagement/GroupComponents";
 import ProposedTitle from "./components/ProposedTitle/ProposedTitle";
 import DefenseSchedule from "./components/DefenseSchedule/DefenseSchedule";
 import Archivecomponents from "./components/ArchiveComponents/Archivecomponents";
@@ -21,6 +20,7 @@ import DefenseCalendar from "./components/Subject_InstructorDashboard/DefenseCal
 import ProposedTopics from "./components/PanelistDashboard/ProposedTopics";
 import DepartmentManager from "./components/DepartmentManager/departmentmanager";
 import ChapterMilestoneTracker from "./components/ChapterMilestoneTracker/chaptermilestonetracker";
+import StudentManagement from "./components/StudentComponents/studentComponent";
 
 function App() {
     const router = createBrowserRouter([
@@ -103,7 +103,11 @@ function App() {
                         {
                             path: "/dashboard/chaptermilestonetracker",
                             element: <ChapterMilestoneTracker />,
-                        }
+                        },
+                        {
+                            path: "/dashboard/student",
+                            element: <StudentManagement />,
+                        },
                     ],
                 },
             ],

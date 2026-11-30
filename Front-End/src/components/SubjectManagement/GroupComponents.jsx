@@ -159,6 +159,27 @@ const GroupDashboard = ({
         group.name?.toLowerCase().includes(searchTerm.toLowerCase())
     );
 
+    // ===== PROPOSED TITLES NG BAWAT GROUP =====
+    const getGroupTitles = (group) => {
+        const groupId = String(group?._id || group?.id || '');
+        if (!groupId) return [];
+
+        // Hanapin ang titles na para sa group na ito
+        const titles = (section?.proposedTitles || [])
+            .filter(t => String(t.groupId?._id || t.groupId) === groupId)
+            .map(t => t.title)
+            .filter(Boolean);
+
+        if (titles.length > 0) return titles;
+
+        // Fallback: section.proposedTitle, kung ito ang group sa groupDetails
+        if (section?.groupDetails?._id === groupId && section?.proposedTitle) {
+            return [section.proposedTitle];
+        }
+
+        return [];
+    };
+
     const getGroupMembers = () => {
         if (isReferralData?.length > 0 && selectedGroup?.referralCode) return isReferralData;
         return selectedGroup?.members || [];
@@ -1232,6 +1253,7 @@ const GroupDashboard = ({
                             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                                 {searchedGroups.map((group) => {
                                     const groupStats = calculateGroupStats(group);
+                                    const titles = getGroupTitles(group);
                                     return (
                                         <div
                                             key={group._id || group.id}
@@ -1250,6 +1272,27 @@ const GroupDashboard = ({
                                                 <span className="text-xs text-blue-600 bg-blue-50 border border-blue-100 px-2 py-0.5 rounded-full font-medium">
                                                     #{filteredGroups.indexOf(group) + 1}
                                                 </span>
+                                            </div>
+
+                                            {/* Proposed Title */}
+                                            <div className="mb-3 p-2.5 bg-yellow-50 border border-yellow-200 rounded-lg">
+                                                <p className="flex items-center gap-1 text-[10px] font-semibold text-yellow-700 uppercase tracking-wider">
+                                                    <BookOpen className="w-3 h-3" />
+                                                    Proposed Title
+                                                </p>
+                                                {titles.length > 0 ? (
+                                                    titles.map((title, i) => (
+                                                        <p
+                                                            key={i}
+                                                            title={title}
+                                                            className="mt-1 text-xs font-semibold text-slate-800 leading-snug line-clamp-3"
+                                                        >
+                                                            {title}
+                                                        </p>
+                                                    ))
+                                                ) : (
+                                                    <p className="mt-1 text-xs text-slate-400">No proposed title yet</p>
+                                                )}
                                             </div>
 
                                             <div className="flex flex-wrap gap-1 mb-2">
@@ -1316,11 +1359,12 @@ const GroupDashboard = ({
                                 })}
                             </div>
                         ) : (
-                            <div className="bg-white rounded-2xl border border-blue-100 overflow-hidden shadow-sm">
+                            <div className="bg-white rounded-2xl border border-blue-100 overflow-x-auto shadow-sm">
                                 <table className="w-full">
                                     <thead className="bg-blue-600 border-b border-blue-700">
                                         <tr>
                                             <th className="px-6 py-3 text-left text-xs font-semibold text-white uppercase tracking-wider">Section</th>
+                                            <th className="px-6 py-3 text-left text-xs font-semibold text-white uppercase tracking-wider">Proposed Title</th>
                                             <th className="px-6 py-3 text-left text-xs font-semibold text-white uppercase tracking-wider">Adviser</th>
                                             <th className="px-6 py-3 text-left text-xs font-semibold text-white uppercase tracking-wider">Co-Adviser</th>
                                             <th className="px-6 py-3 text-left text-xs font-semibold text-white uppercase tracking-wider">Members</th>
@@ -1332,6 +1376,7 @@ const GroupDashboard = ({
                                     <tbody className="divide-y divide-blue-50">
                                         {searchedGroups.map((group) => {
                                             const groupStats = calculateGroupStats(group);
+                                            const titles = getGroupTitles(group);
                                             return (
                                                 <tr
                                                     key={group._id || group.id}
@@ -1343,6 +1388,17 @@ const GroupDashboard = ({
                                                             <Folder className="w-4 h-4 text-blue-600" />
                                                             <span className="font-medium text-slate-900">{group.name}</span>
                                                         </div>
+                                                    </td>
+                                                    <td className="px-6 py-4">
+                                                        {titles.length > 0 ? (
+                                                            titles.map((title, i) => (
+                                                                <p key={i} title={title} className="text-sm text-slate-700 min-w-[200px] max-w-[260px] line-clamp-2">
+                                                                    {title}
+                                                                </p>
+                                                            ))
+                                                        ) : (
+                                                            <span className="text-sm text-slate-400">No title yet</span>
+                                                        )}
                                                     </td>
                                                     <td className="px-6 py-4">
                                                         {group.adviserId && group.adviserId._id ? (
@@ -1595,7 +1651,7 @@ const GroupDashboard = ({
                             <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
                                 <p className="text-xs text-blue-500 font-semibold uppercase tracking-wider">Selected</p>
                                 <p className="text-sm font-semibold text-slate-900">
-                                    {availableUsers.find(u => u._id === selectedAdviserId)?.first_name}
+                                    {availableUsers.find(u => u._id === selectedAdviserId)?.first_name}{' '}
                                     {availableUsers.find(u => u._id === selectedAdviserId)?.last_name}
                                 </p>
                                 <p className="text-xs text-slate-400">

@@ -137,7 +137,12 @@ const DefenseScheduleSchema = new Schema(
 // ============================================================
 const ProposedTitleSchema = new Schema(
   {
-    title: { type: String, required: true, trim: true },
+    title: {
+      type: String,
+      required: true,
+      trim: true,
+      unique: true
+    },
     description: { type: String, trim: true, default: '' },
     fileUrl: { type: String, required: true },
     isSelected: { type: Boolean, default: false },
@@ -146,21 +151,85 @@ const ProposedTitleSchema = new Schema(
       enum: ['Pending', 'Approved', 'for_schedule', 'Rejected', 'Revision', 'Ready for Defense', 'Done'],
       default: 'Pending'
     },
-    remarks: { type: String, default: '' },
+
     titleUrlTracking: [
       {
-        chapter: { type: String, enum: CHAPTERS, required: true, default: 'Chapter 1' },
-        url: { type: String, required: true },
-        date: { type: Date, default: Date.now },
-        remarks: { type: String, default: '' },
+        chapter: {
+          type: String,
+          enum: CHAPTERS,
+          required: true,
+          default: 'Chapter 1'
+        },
+
+        chapter_milestone: {
+          type: Schema.Types.ObjectId,
+          ref: 'ChapterMilestone',
+          default: null
+        },
+
+        url: {
+          type: String
+        },
+        urls: [
+          {
+            url: {
+              type: String,
+              required: true,
+              trim: true
+            },
+            milestoneId: {
+              type: Schema.Types.ObjectId,
+              ref: 'ChapterMilestone',
+              default: null
+            },
+            remarks: { type: String, default: '' },
+            fileName: {
+              type: String,
+              default: ''
+            },
+            uploadedBy: {
+              type: Schema.Types.ObjectId,
+              ref: 'UserLogin',
+              default: null
+            },
+            uploadedAt: {
+              type: Date,
+              default: Date.now
+            }
+          }
+        ],
+
+        date: {
+          type: Date,
+          default: Date.now
+        },
+
+        remarks: {
+          type: String,
+          default: ''
+        },
+
         action: {
           type: String,
           enum: ['create', 'revision', 'update', 'ready for defense'],
           default: 'revision'
         },
-        isCompleted: { type: Boolean, default: false },
-        completedAt: { type: Date, default: null },
-        completedBy: { type: Schema.Types.ObjectId, ref: 'UserLogin', default: null }
+
+        isCompleted: {
+          type: Boolean,
+          default: false
+        },
+
+        completedAt: {
+          type: Date,
+          default: null
+        },
+
+        completedBy: {
+          type: Schema.Types.ObjectId,
+          ref: 'UserLogin',
+          default: null
+        }
       }
     ],
     completedChapters: { type: [String], enum: CHAPTERS, default: [] },
@@ -211,7 +280,7 @@ const ProposedTitleSchema = new Schema(
     chapterProgressionApprovals: {
       type: Map,
       of: Boolean,
-      // ⭐ Chapter 1 is auto-approved by default (no upload needed yet — the very first upload IS Chapter 1)
+      //  Chapter 1 is auto-approved by default (no upload needed yet — the very first upload IS Chapter 1)
       default: () => new Map([['Chapter 1', true]]),
     },
 
@@ -224,7 +293,7 @@ const ProposedTitleSchema = new Schema(
     chapterProgressionApprovedAt: {
       type: Map,
       of: Date,
-      // ⭐ Chapter 1 is auto-approved by default
+      //  Chapter 1 is auto-approved by default
       default: () => new Map([['Chapter 1', new Date()]]),
     },
   },
@@ -315,7 +384,7 @@ ProposedTitleSchema.statics.PANEL_DECISION_ENUM = PANEL_DECISION_ENUM;
 ProposedTitleSchema.statics.GROUP_STATUS_ENUM = GROUP_STATUS_ENUM;
 ProposedTitleSchema.statics.SDG_GOALS_ENUM = SDG_GOALS_ENUM;
 
-// ⭐ Compute lock — Chapter 1 ang first, walang Preliminary
+//  Compute lock — Chapter 1 ang first, walang Preliminary
 ProposedTitleSchema.statics.computeChapterLock = function (
   completedChapters = [],
   chapterProgressionApprovals = {}
@@ -355,7 +424,7 @@ ProposedTitleSchema.statics.computeChapterLock = function (
   };
 };
 
-// ⭐ Can submit chapter — STRICT sequential, walang Preliminary
+//  Can submit chapter — STRICT sequential, walang Preliminary
 ProposedTitleSchema.statics.canSubmitChapter = function (doc, chapter) {
   if (!SEQUENTIAL_CHAPTERS.includes(chapter)) {
     return { allowed: true };
@@ -920,7 +989,7 @@ ProposedTitleSchema.methods.completeObjective = function (objectiveId) {
 };
 
 // ============================================================
-// ⭐ FIXED: proceedChapter — WALANG auto-approve ng next chapter
+//  FIXED: proceedChapter — WALANG auto-approve ng next chapter
 // ============================================================
 ProposedTitleSchema.methods.proceedChapter = function (chapter, instructorId, feedback = '') {
   if (!SEQUENTIAL_CHAPTERS.includes(chapter)) {
@@ -939,7 +1008,7 @@ ProposedTitleSchema.methods.proceedChapter = function (chapter, instructorId, fe
 
   const now = new Date();
 
-  // ⭐ ONLY mark the specified chapter — NO auto-approve of next chapter
+  //  ONLY mark the specified chapter — NO auto-approve of next chapter
   this.chapterProgressionApprovals.set(chapter, true);
   this.chapterProgressionApprovedBy.set(chapter, instructorId);
   this.chapterProgressionApprovedAt.set(chapter, now);

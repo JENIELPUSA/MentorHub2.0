@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useContext, useRef, useMemo } from 'react';
 import axios from 'axios';
 import {
-  Search, Eye, CheckCircle2, XCircle, Clock,
+  Search, CheckCircle2, XCircle, Clock,
   ChevronLeft, ChevronRight, FileText,
   RefreshCw, UserCheck, User, Loader2,
   MessageSquare, Users, Shield, CalendarDays,
@@ -15,6 +15,7 @@ import ConfirmModal from './Modal/confirmModal';
 import { AuthContext } from '../../contexts/AuthContext';
 import { ProposedTitleContext } from '../../contexts/ProposedTitleContext/ProposedTitleContext';
 import { CommentContext } from '../../contexts/CommentContext/CommentContext';
+import { ChapterMilestoneContext } from '../../contexts/ChapterMilestoneContext/ChapterMilestoneContext';
 
 import DetailsModal from './DetailsModal';
 import ProfessionalLoadingScreen from './ProfessionalLoadingScreen';
@@ -52,6 +53,45 @@ const getNextSequentialChapter = (item) => {
     if (!getApprovalVal(approvals, ch)) return ch;
   }
   return null;
+};
+
+// ============================================================
+// ⭐ MILESTONE COMPLETION HELPERS
+// A chapter is "complete" when it has milestones AND every one is Completed
+// (yung may check / line-through sa ChapterMilestonePanel).
+// ============================================================
+const isCompletedStatus = (s) => String(s || '').trim().toLowerCase() === 'completed';
+
+const getChapterMilestoneSummary = (doc) => {
+  const ms = doc?.milestones || [];
+  const total = ms.length;
+  const completed = ms.filter((m) => isCompletedStatus(m.status)).length;
+  return { total, completed, isComplete: total > 0 && completed === total };
+};
+
+// ⭐ Which chapter's milestones must be complete before proceeding `nextChapter`?
+// → the PREVIOUS chapter. Proceed Chapter 2 needs Chapter 1 done, etc.
+//   Chapter 1 has no previous chapter → no milestone requirement (returns null).
+const getRequiredMilestoneChapter = (nextChapter) => {
+  const idx = SEQUENTIAL_CHAPTERS.indexOf(nextChapter);
+  return idx > 0 ? SEQUENTIAL_CHAPTERS[idx - 1] : null;
+};
+
+// ⭐ The chapter the group is CURRENTLY on = the latest chapter already proceeded.
+//   Proceeded: none            → null (no chapter active yet)
+//   Proceeded: Ch1             → 'Chapter 1'
+//   Proceeded: Ch1, Ch2        → 'Chapter 2'
+//   Proceeded: all             → 'Full Manuscript'
+// Only this chapter's milestones can be checked in ChapterMilestonePanel.
+const getActiveMilestoneChapter = (item) => {
+  if (!item) return null;
+  const approvals = item.chapterProgressionApprovals || {};
+  let active = null;
+  for (const ch of SEQUENTIAL_CHAPTERS) {
+    if (getApprovalVal(approvals, ch)) active = ch;
+    else break;
+  }
+  return active;
 };
 
 // ============================================================
@@ -360,8 +400,32 @@ export default function ProposedTitle() {
     limit, search, setSearch, statusFilter, setStatusFilter,
     dateFrom, dateTo, groupIdFilter, totalProposedTitles,
     FetchProposedTitles, UpdateProposedTitle, customError,
-    // ⭐ REMOVED: ProceedChapter, RejectChapter (no longer used)
+    ProceedChapter, // ⭐ must be read here — hooks can't be called inside handlers
   } = useContext(ProposedTitleContext);
+
+  // ============================================================
+  // ⭐ CHAPTER MILESTONE CONTEXT (lifted to parent, passed as props)
+  // ============================================================
+  const chapterMilestoneCtx = useContext(ChapterMilestoneContext);
+
+  // ⭐ DEBUG: log the full contents of the chapter milestone context
+  useEffect(() => {
+    console.log('[ProposedTitle] ChapterMilestoneContext:', chapterMilestoneCtx);
+  }, [chapterMilestoneCtx]);
+
+  // Only pass what the panel needs; memoized so ChapterBlock (React.memo) doesn't re-render needlessly
+  const chapterMilestoneProps = useMemo(() => {
+    if (!chapterMilestoneCtx) return null;
+    const {
+      getByTitleAndChapter, completeMilestoneItem, uncompleteMilestoneItem,
+      completeChecklistItem, uncompleteChecklistItem,
+    } = chapterMilestoneCtx;
+    return {
+      getByTitleAndChapter, completeMilestoneItem, uncompleteMilestoneItem,
+      completeChecklistItem, uncompleteChecklistItem,
+    };
+  }, [chapterMilestoneCtx]);
+
 
   const { userId, role } = useContext(AuthContext);
   const normalizedRole = (role || '').toLowerCase().trim();
@@ -400,6 +464,119 @@ export default function ProposedTitle() {
 
   // Milestone drawer state
   const [milestoneModalItem, setMilestoneModalItem] = useState(null);
+
+  // ============================================================
+  // ⭐ MILESTONE DATA PER TITLE → PER CHAPTER (stored in parent)
+  // Shape: { [titleId]: { 'Chapter 1': doc, 'Chapter 2': doc, ... } }
+  // Used by: (1) the Milestones modal, (2) the Proceed button gate in the table
+  // ============================================================
+  const [milestoneDocsByTitle, setMilestoneDocsByTitle] = useState({});
+  const [milestoneDocsLoading, setMilestoneDocsLoading] = useState(false);
+  const [milestoneCheckLoading, setMilestoneCheckLoading] = useState({}); // { 'titleId::Chapter 1': true }
+
+  const getByTitleAndChapterFn = chapterMilestoneCtx?.getByTitleAndChapter;
+  const milestoneTitleId = milestoneModalItem?._id;
+  const milestoneDocs = (milestoneTitleId && milestoneDocsByTitle[milestoneTitleId]) || {};
+
+  // ⭐ Current chapter for the open modal — read from the latest row data (not the
+  // snapshot stored when the modal opened) so it updates after a refetch.
+  const activeMilestoneChapter = useMemo(() => {
+    if (!milestoneTitleId) return null;
+    const fresh = (proposedTitles || []).find(r => String(r._id) === String(milestoneTitleId));
+    return getActiveMilestoneChapter(fresh || milestoneModalItem);
+  }, [milestoneTitleId, proposedTitles, milestoneModalItem]);
+
+  useEffect(() => {
+    if (milestoneTitleId) console.log('[ProposedTitle] Active milestone chapter:', activeMilestoneChapter);
+  }, [milestoneTitleId, activeMilestoneChapter]);
+
+  const setChapterDoc = useCallback((titleId, chapter, data) => {
+    if (!titleId) return;
+    setMilestoneDocsByTitle(prev => ({
+      ...prev,
+      [titleId]: { ...(prev[titleId] || {}), [chapter]: data },
+    }));
+  }, []);
+
+  // Called by ChapterBlock whenever a chapter is loaded or updated (toggle milestone/checklist)
+  const handleChapterDataChange = useCallback((chapter, data) => {
+    setChapterDoc(milestoneTitleId, chapter, data);
+  }, [setChapterDoc, milestoneTitleId]);
+
+  // ⭐ When the milestone modal opens, fetch ALL chapters for that title
+  useEffect(() => {
+    if (!milestoneTitleId || !getByTitleAndChapterFn) return;
+    let cancelled = false;
+    const fetchAllChapters = async () => {
+      setMilestoneDocsLoading(true);
+      try {
+        const results = await Promise.all(
+          SEQUENTIAL_CHAPTERS.map(async (ch) => {
+            try {
+              const res = await getByTitleAndChapterFn(milestoneTitleId, ch);
+              return [ch, res?.success ? res.data : null];
+            } catch (err) {
+              console.error(`[ProposedTitle] Failed to load ${ch}:`, err);
+              return [ch, null];
+            }
+          })
+        );
+        if (!cancelled) {
+          setMilestoneDocsByTitle(prev => ({ ...prev, [milestoneTitleId]: Object.fromEntries(results) }));
+        }
+      } finally {
+        if (!cancelled) setMilestoneDocsLoading(false);
+      }
+    };
+    fetchAllChapters();
+    return () => { cancelled = true; };
+  }, [milestoneTitleId, getByTitleAndChapterFn]);
+
+  // ⭐ For every row in the table, fetch the milestones of the chapter BEFORE the
+  // next one to proceed (e.g. next = Chapter 2 → fetch Chapter 1), so the Proceed
+  // button knows if it can be enabled.
+  useEffect(() => {
+    if (!canProceedChapters || !getByTitleAndChapterFn) return;
+    const rows = proposedTitles || [];
+    rows.forEach((item) => {
+      if (!(item.adviser === true && item.coAdviser === true)) return;
+      const ch = getRequiredMilestoneChapter(getNextSequentialChapter(item));
+      if (!ch) return;
+      const key = `${item._id}::${ch}`;
+      if (milestoneDocsByTitle[item._id]?.[ch] !== undefined || milestoneCheckLoading[key]) return;
+      setMilestoneCheckLoading(prev => ({ ...prev, [key]: true }));
+      getByTitleAndChapterFn(item._id, ch)
+        .then(res => setChapterDoc(item._id, ch, res?.success ? res.data : null))
+        .catch(err => {
+          console.error(`[ProposedTitle] Milestone check failed for ${ch}:`, err);
+          setChapterDoc(item._id, ch, null);
+        })
+        .finally(() => setMilestoneCheckLoading(prev => { const n = { ...prev }; delete n[key]; return n; }));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [proposedTitles, canProceedChapters, getByTitleAndChapterFn, milestoneDocsByTitle]);
+
+  // ⭐ DEBUG: log the contents of every chapter, per title, whenever it changes
+  useEffect(() => {
+    const titleIds = Object.keys(milestoneDocsByTitle);
+    if (titleIds.length === 0) return;
+    console.group('[ProposedTitle] Milestone data per chapter');
+    titleIds.forEach((tid) => {
+      const docs = milestoneDocsByTitle[tid] || {};
+      console.log(`Title ${tid}:`, docs);
+      console.table(
+        Object.keys(docs).map((ch) => {
+          const { total, completed, isComplete } = getChapterMilestoneSummary(docs[ch]);
+          const ms = docs[ch]?.milestones || [];
+          return {
+            chapter: ch, total, completed, isComplete,
+            milestones: ms.map(m => `${m.label} (${m.status})`).join(', '),
+          };
+        })
+      );
+    });
+    console.groupEnd();
+  }, [milestoneDocsByTitle]);
 
   const [pdfBlobUrl, setPdfBlobUrl] = useState(null);
   const [pdfBlobLoading, setPdfBlobLoading] = useState(false);
@@ -627,10 +804,24 @@ export default function ProposedTitle() {
     const nextChapter = getNextSequentialChapter(item);
     if (!nextChapter) { showNotification(' All chapters already proceeded!', false); return; }
     const isFinal = nextChapter === 'Full Manuscript';
+    // ⭐ ProceedChapter now comes from the top-level context destructure
 
-    // ⭐ ChapterProceed API comes from context — grab it here so removing the
-    // top-level destructure above doesn't break this handler.
-    const { ProceedChapter } = useContext(ProposedTitleContext);
+    // ⭐ GATE: all milestones of the PREVIOUS chapter must be checked
+    // (Proceed Chapter 2 → Chapter 1 milestones must be complete)
+    const requiredChapter = getRequiredMilestoneChapter(nextChapter);
+    if (requiredChapter) {
+      const chapterDoc = milestoneDocsByTitle[item._id]?.[requiredChapter];
+      const { total, completed, isComplete } = getChapterMilestoneSummary(chapterDoc);
+      if (!isComplete) {
+        showNotification(
+          total === 0
+            ? `🔒 ${requiredChapter} has no milestones yet — cannot proceed ${nextChapter}.`
+            : `🔒 Finish all ${requiredChapter} milestones first (${completed}/${total} done).`,
+          true
+        );
+        return;
+      }
+    }
 
     openSimpleConfirm({
       title: isFinal ? '🎓 Proceed Full Manuscript?' : `Proceed ${nextChapter}?`,
@@ -829,6 +1020,7 @@ export default function ProposedTitle() {
 
   const handleOpenMilestoneModal = (item) => setMilestoneModalItem(item);
   const handleCloseMilestoneModal = () => setMilestoneModalItem(null);
+
 
   const refreshComments = useCallback(async () => {
     if (!FetchCommentsByProposedTitle || !proposedTitleId) return;
@@ -1385,7 +1577,7 @@ export default function ProposedTitle() {
 
         {/* Chapter Milestone Modal */}
         {milestoneModalItem && (
-          <div className="fixed inset-0 z-[160] flex items-center justify-center p-4">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-blue-950/60 backdrop-blur-sm" onClick={handleCloseMilestoneModal} />
             <div className="relative bg-white rounded-2xl shadow-xl max-w-3xl w-full max-h-[90vh] overflow-y-auto border border-blue-200">
               <div className="sticky top-0 bg-blue-900 border-b-4 border-yellow-400 px-6 py-4 flex items-center justify-between z-10">
@@ -1402,6 +1594,11 @@ export default function ProposedTitle() {
                 <ChapterMilestonePanel
                   proposedTitle={milestoneModalItem}
                   onProgressChange={handleMilestoneProgressChange}
+                  chapterMilestone={chapterMilestoneProps}
+                  chapterDocs={milestoneDocs}
+                  chapterDocsLoading={milestoneDocsLoading}
+                  onChapterDataChange={handleChapterDataChange}
+                  activeChapter={activeMilestoneChapter}
                 />
               </div>
             </div>
@@ -1503,13 +1700,6 @@ export default function ProposedTitle() {
                         const userIsCoAdviser = isUserCoAdviser(item);
                         const userIsPanelistItem = isUserPanelist(item);
                         const isReApproval = item.isRevesion === true;
-                        const thisMentorApproved =
-                          (userIsAdviser && item.adviser === true) ||
-                          (userIsCoAdviser && item.coAdviser === true) ||
-                          (userIsPanelistItem && item.panelist === true);
-                        const canView =
-                          isFullyApprovedStatus || isReadyForDefense || isForSchedule ||
-                          isDoneStatus || isRevisionStatus || item.isRevesion === true || thisMentorApproved;
                         const showForScheduleButton =
                           normalizedRole !== 'subject_instructor' &&
                           item.status === 'Approved' && fullyProceeded &&
@@ -1536,6 +1726,14 @@ export default function ProposedTitle() {
                           const done = SEQUENTIAL_CHAPTERS.filter((ch) => getApprovalVal(approvals, ch)).length;
                           return `${Math.min(done + 1, SEQUENTIAL_CHAPTERS.length)}/${SEQUENTIAL_CHAPTERS.length}`;
                         })();
+                        // ⭐ Milestone gate: Proceed Chapter N needs Chapter N-1 milestones complete
+                        const requiredChapter = getRequiredMilestoneChapter(nextSeqChapter);
+                        const requiredChapterDoc = requiredChapter ? milestoneDocsByTitle[item._id]?.[requiredChapter] : undefined;
+                        const isCheckingMilestones = requiredChapter
+                          ? (requiredChapterDoc === undefined || !!milestoneCheckLoading[`${item._id}::${requiredChapter}`])
+                          : false;
+                        const requiredSummary = getChapterMilestoneSummary(requiredChapterDoc);
+                        const milestoneGateOpen = !requiredChapter || requiredSummary.isComplete;
                         const proceedControl = !canProceedChapters ? null : !mentorsBothApproved ? (
                           <span className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-blue-500 bg-blue-50 border border-blue-200 rounded-lg cursor-help" title="Waiting for adviser & co-adviser to approve this proposal before proceeding chapters">
                             <Lock className="w-3.5 h-3.5" /> Waiting Mentors
@@ -1544,6 +1742,22 @@ export default function ProposedTitle() {
                           <span className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-yellow-800 bg-yellow-50 border border-yellow-300 rounded-lg" title="All 6 sequential chapters have been proceeded — defense buttons are now unlocked">
                             <Unlock className="w-3.5 h-3.5" /> All Proceeded
                           </span>
+                        ) : isCheckingMilestones ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-blue-500 bg-blue-50 border border-blue-200 rounded-lg">
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" /> Checking milestones...
+                          </span>
+                        ) : !milestoneGateOpen ? (
+                          <button onClick={() => handleOpenMilestoneModal(item)}
+                            title={requiredSummary.total === 0
+                              ? `${requiredChapter} has no milestones yet — Proceed ${nextSeqChapter} is locked`
+                              : `Finish all ${requiredChapter} milestones to unlock Proceed ${nextSeqChapter} (click to open checklist)`}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-500 bg-slate-100 border border-slate-300 rounded-lg cursor-pointer hover:bg-slate-200 transition">
+                            <Lock className="w-3.5 h-3.5" />
+                            {`Proceed ${nextSeqChapter}`}
+                            <span className="px-1.5 py-0.5 rounded bg-white text-[10px] font-bold text-slate-600">
+                              {requiredChapter} {requiredSummary.completed}/{requiredSummary.total}
+                            </span>
+                          </button>
                         ) : (
                           <button onClick={() => handleSequentialProceed(item)} disabled={isRowLoading}
                             title={isNextFinal ? 'Proceed FULL MANUSCRIPT — this will UNLOCK the Defense buttons' : `Proceed "${nextSeqChapter}" — unlock next chapter for the student`}
@@ -1628,18 +1842,6 @@ export default function ProposedTitle() {
                                   className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-blue-900 bg-blue-100 hover:bg-blue-200 rounded-lg shadow-sm transition"
                                 >
                                   <ListChecks className="w-3.5 h-3.5" /> Milestones
-                                </button>
-
-                                <button onClick={() => canView && handleOpenModal(item)} disabled={!canView}
-                                  title={canView ? 'View thesis document and mentor feedback' : 'Waiting for mentor approval before documents can be viewed'}
-                                  className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-lg transition ${
-                                    canView
-                                      ? thisMentorApproved && !isFullyApprovedStatus
-                                        ? 'text-blue-900 bg-blue-100 hover:bg-blue-200 ring-1 ring-blue-300'
-                                        : 'text-blue-700 hover:text-blue-900 bg-blue-50 hover:bg-blue-100'
-                                      : 'text-blue-300 bg-blue-50 cursor-not-allowed opacity-60'
-                                  }`}>
-                                  <Eye className="w-3.5 h-3.5" /> View
                                 </button>
 
                                 {showActionBlock && (

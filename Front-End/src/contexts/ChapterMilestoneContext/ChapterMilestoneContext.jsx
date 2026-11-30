@@ -1,5 +1,3 @@
-// src/contexts/ChapterMilestoneContext/ChapterMilestoneContext.jsx
-
 import React, {
     createContext,
     useState,

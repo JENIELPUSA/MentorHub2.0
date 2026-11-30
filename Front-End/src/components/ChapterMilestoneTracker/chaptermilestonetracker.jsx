@@ -13,9 +13,7 @@ import {
     Plus,
     RotateCcw,
     FileText,
-    AlertCircle,
     Trash2,
-    Award,
     Layers,
     Calendar,
     Sparkles,
@@ -89,76 +87,16 @@ const safeChapterName = (value) =>
     typeof value === "string" ? value.trim() : "";
 
 // ============================================================
-// HELPER: RECOMPUTE AGGREGATES
+// HELPER: NORMALIZE CHAPTER DOC (walang progress / required metrics na)
 // ============================================================
 export function computeChapterMetrics(chapterDoc) {
     if (!chapterDoc) {
-        return {
-            milestones: [],
-            isAllRequiredCompleted: false,
-            completedCount: 0,
-            totalCount: 0,
-            progressPercentage: 0,
-        };
+        return { milestones: [] };
     }
-
-    const processedMilestones = (chapterDoc.milestones || []).map((m) => {
-        const cl = m.checklist || [];
-        const checklistTotalCount = cl.length;
-        const checklistCompletedCount = cl.filter(
-            (c) => c.status === "Completed"
-        ).length;
-
-        const requiredCl = cl.filter((c) => c.isRequired);
-        let updatedStatus = m.status;
-        let updatedCompletedAt = m.completedAt;
-        let updatedCompletedBy = m.completedBy;
-
-        if (
-            requiredCl.length > 0 &&
-            requiredCl.every((c) => c.status === "Completed")
-        ) {
-            if (updatedStatus !== "Completed") {
-                updatedStatus = "Completed";
-                updatedCompletedAt =
-                    updatedCompletedAt || new Date().toISOString();
-                updatedCompletedBy = updatedCompletedBy || "System Auto-Complete";
-            }
-        }
-
-        return {
-            ...m,
-            status: updatedStatus,
-            completedAt: updatedCompletedAt,
-            completedBy: updatedCompletedBy,
-            checklistTotalCount,
-            checklistCompletedCount,
-        };
-    });
-
-    const required = processedMilestones.filter((m) => m.isRequired);
-    const completed = processedMilestones.filter(
-        (m) => m.status === "Completed"
-    );
-    const completedRequired = required.filter(
-        (m) => m.status === "Completed"
-    );
-
-    const totalCount = processedMilestones.length;
-    const completedCount = completed.length;
-    const progressPercentage = totalCount
-        ? Math.round((completedCount / totalCount) * 100)
-        : 0;
-    const isAllRequiredCompleted =
-        required.length > 0 && completedRequired.length === required.length;
 
     return {
         ...chapterDoc,
-        milestones: processedMilestones,
-        totalCount,
-        completedCount,
-        progressPercentage,
-        isAllRequiredCompleted,
+        milestones: chapterDoc.milestones || [],
     };
 }
 
@@ -167,24 +105,18 @@ export function computeChapterMetrics(chapterDoc) {
 // ============================================================
 export function ChapterSidebar({
     chapters = CHAPTERS,
-    chaptersData,
     selectedChapter,
     onSelectChapter,
-    hideInfoCard = false, // NEW: itago ang Auto-Complete card kapag published na
 }) {
     return (
         <aside className="lg:col-span-4 xl:col-span-3 space-y-3">
             <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3 shadow-sm">
-                <div className="px-2.5 py-2 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center justify-between">
+                <div className="px-2.5 py-2 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     <span>Manuscript Chapters</span>
-                    <span>Progress</span>
                 </div>
 
                 <nav className="space-y-1 mt-1">
                     {chapters.map((chapterName) => {
-                        const metrics = computeChapterMetrics(
-                            chaptersData[chapterName]
-                        );
                         const isSelected = selectedChapter === chapterName;
 
                         return (
@@ -198,62 +130,19 @@ export function ChapterSidebar({
                                     }`}
                             >
                                 <div className="flex items-center gap-2.5 min-w-0">
-                                    {metrics.isAllRequiredCompleted ? (
-                                        <CheckCircle2
-                                            className={`w-4 h-4 shrink-0 ${isSelected ? "text-emerald-300" : "text-emerald-500"
-                                                }`}
-                                        />
-                                    ) : (
-                                        <FileText
-                                            className={`w-4 h-4 shrink-0 ${isSelected ? "text-indigo-200" : "text-slate-400"
-                                                }`}
-                                        />
-                                    )}
+                                    <FileText
+                                        className={`w-4 h-4 shrink-0 ${isSelected ? "text-indigo-200" : "text-slate-400"
+                                            }`}
+                                    />
                                     <span className="font-medium text-sm truncate">
                                         {chapterName}
                                     </span>
-                                </div>
-
-                                <div className="flex items-center gap-2 shrink-0">
-                                    {metrics.totalCount > 0 ? (
-                                        <span
-                                            className={`text-xs font-semibold px-2 py-0.5 rounded-full ${isSelected
-                                                    ? "bg-indigo-500 text-white"
-                                                    : metrics.progressPercentage === 100
-                                                        ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
-                                                        : "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400"
-                                                }`}
-                                        >
-                                            {metrics.progressPercentage}%
-                                        </span>
-                                    ) : (
-                                        <span
-                                            className={`text-[11px] ${isSelected ? "text-indigo-200" : "text-slate-400"
-                                                }`}
-                                        >
-                                            Empty
-                                        </span>
-                                    )}
                                 </div>
                             </button>
                         );
                     })}
                 </nav>
             </div>
-
-            {!hideInfoCard && (
-                <div className="bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/50 rounded-2xl p-4 text-xs text-indigo-900 dark:text-indigo-200 space-y-1.5">
-                    <div className="font-semibold flex items-center gap-1.5">
-                        <Sparkles className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
-                        <span>Checklist Auto-Complete</span>
-                    </div>
-                    <p className="leading-relaxed text-indigo-800/80 dark:text-indigo-300/80">
-                        When all <strong>Required</strong> checklist items in a milestone
-                        are completed, the parent milestone is automatically marked as{" "}
-                        <strong>Completed</strong>.
-                    </p>
-                </div>
-            )}
         </aside>
     );
 }
@@ -267,10 +156,12 @@ export function ChapterOverviewCard({
     onRequestReset,
     onRequestPublish,
     isPublishing = false,
-    hasPublished = false, // NEW: itago ang Add, Publish, Reset kapag published na
-    canPublish = true, // NEW: disabled ang Publish kapag may chapter na walang milestone
+    hasPublished = false, // itago ang Add, Publish, Reset kapag published na
+    canPublish = true, // disabled ang Publish kapag may chapter na walang milestone
     missingChapters = [],
 }) {
+    const milestoneCount = (chapterDoc.milestones || []).length;
+
     return (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm">
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
@@ -279,29 +170,9 @@ export function ChapterOverviewCard({
                         <h2 className="text-xl sm:text-2xl font-bold">
                             {chapterDoc.chapter}
                         </h2>
-
-                        {chapterDoc.isAllRequiredCompleted ? (
-                            <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                                <Award className="w-3.5 h-3.5" />
-                                All Required Milestones Completed
-                            </span>
-                        ) : (
-                            <span className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1 rounded-full bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
-                                <AlertCircle className="w-3.5 h-3.5" />
-                                Pending Required Deliverables
-                            </span>
-                        )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-xs text-slate-500 dark:text-slate-400">
-                        <span>
-                            Completed:{" "}
-                            <strong className="text-slate-700 dark:text-slate-200">
-                                {chapterDoc.completedCount} / {chapterDoc.totalCount}
-                            </strong>{" "}
-                            milestones
-                        </span>
-
                         {chapterDoc.chapterSubmittedAt ? (
                             <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-medium">
                                 <Calendar className="w-3.5 h-3.5" />
@@ -346,7 +217,7 @@ export function ChapterOverviewCard({
                             {isPublishing ? "Publishing..." : "Publish"}
                         </button>
 
-                        {chapterDoc.totalCount > 0 && (
+                        {milestoneCount > 0 && (
                             <button
                                 type="button"
                                 onClick={onRequestReset}
@@ -365,7 +236,7 @@ export function ChapterOverviewCard({
 }
 
 // ============================================================
-// 3. CHECKLIST ITEM ROW COMPONENT (no status)
+// 3. CHECKLIST ITEM ROW COMPONENT (no status, no required badge)
 // ============================================================
 export function ChecklistItemRow({ item, onDelete }) {
     const isCompleted = item.status === "Completed";
@@ -391,15 +262,6 @@ export function ChecklistItemRow({ item, onDelete }) {
                         >
                             {item.label}
                         </span>
-                        {item.isRequired ? (
-                            <span className="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-200/70 dark:border-rose-800/70">
-                                Required
-                            </span>
-                        ) : (
-                            <span className="text-[10px] font-medium uppercase px-1.5 py-0.5 rounded bg-slate-200/70 text-slate-600 dark:bg-slate-700 dark:text-slate-300">
-                                Optional
-                            </span>
-                        )}
                     </div>
 
                     {item.description && (
@@ -469,11 +331,6 @@ export function MilestoneCard({
                             <h3 className="font-semibold text-base text-slate-900 dark:text-slate-100">
                                 {milestone.label}
                             </h3>
-                            {milestone.isRequired && (
-                                <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800/60">
-                                    Required
-                                </span>
-                            )}
                         </div>
 
                         {milestone.description && (
@@ -481,25 +338,10 @@ export function MilestoneCard({
                                 {milestone.description}
                             </p>
                         )}
-
-                        <div className="flex flex-wrap items-center gap-3 mt-2 text-xs text-slate-500 dark:text-slate-400">
-                            <span>
-                                Checklist:{" "}
-                                <strong className="text-slate-700 dark:text-slate-200">
-                                    {milestone.checklistCompletedCount ?? 0} /{" "}
-                                    {milestone.checklistTotalCount ??
-                                        (milestone.checklist || []).length}
-                                </strong>
-                            </span>
-                            {milestone.completedBy && (
-                                <span>• Completed by {milestone.completedBy}</span>
-                            )}
-                        </div>
                     </div>
                 </div>
 
                 <div className="flex items-center justify-end gap-2 shrink-0 pl-8 sm:pl-0">
-                    {/* Pareho ng delete: milestone._id lang ang ipinapasa */}
                     <button
                         type="button"
                         onClick={() => onEditMilestone?.(milestone._id)}
@@ -542,7 +384,6 @@ export function EditMilestoneModal({
     const [form, setForm] = useState({
         label: "",
         description: "",
-        isRequired: true,
     });
 
     useEffect(() => {
@@ -550,7 +391,6 @@ export function EditMilestoneModal({
             setForm({
                 label: milestone.label || "",
                 description: milestone.description || "",
-                isRequired: milestone.isRequired ?? true,
             });
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -564,7 +404,8 @@ export function EditMilestoneModal({
         onConfirm({
             label: form.label.trim(),
             description: form.description.trim(),
-            isRequired: !!form.isRequired,
+            // Hindi na ine-edit sa UI; pinapanatili ang kasalukuyang value
+            isRequired: milestone.isRequired ?? true,
         });
     };
 
@@ -584,8 +425,7 @@ export function EditMilestoneModal({
                                 Edit Milestone
                             </h3>
                             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                                Update the milestone title, description, or
-                                requirement.
+                                Update the milestone title or description.
                             </p>
                         </div>
                     </div>
@@ -633,21 +473,6 @@ export function EditMilestoneModal({
                             placeholder="Short description or deliverable criteria..."
                         />
                     </div>
-
-                    <label className="inline-flex items-center gap-2 text-xs sm:text-sm cursor-pointer">
-                        <input
-                            type="checkbox"
-                            checked={form.isRequired}
-                            onChange={(e) =>
-                                setForm((p) => ({
-                                    ...p,
-                                    isRequired: e.target.checked,
-                                }))
-                            }
-                            className="rounded border-slate-300 text-indigo-600"
-                        />
-                        Required milestone
-                    </label>
                 </div>
 
                 <div className="flex justify-end gap-2 pt-1">
@@ -798,7 +623,6 @@ export function ChapterMilestoneTracker({
     const [newMilestone, setNewMilestone] = useState({
         label: "",
         description: "",
-        isRequired: true,
     });
     const [showResetConfirm, setShowResetConfirm] = useState(false);
     const [showPublishConfirm, setShowPublishConfirm] = useState(false);
@@ -905,28 +729,6 @@ export function ChapterMilestoneTracker({
         );
     }, [editingMilestoneId, currentChapterDoc]);
 
-    const overallStats = useMemo(() => {
-        let totalMilestones = 0;
-        let completedMilestones = 0;
-        let readyChapters = 0;
-
-        CHAPTERS.forEach((ch) => {
-            const m = computeChapterMetrics(chaptersData[ch]);
-            totalMilestones += m.totalCount;
-            completedMilestones += m.completedCount;
-            if (m.isAllRequiredCompleted) readyChapters += 1;
-        });
-
-        return {
-            totalMilestones,
-            completedMilestones,
-            overallPercentage: totalMilestones
-                ? Math.round((completedMilestones / totalMilestones) * 100)
-                : 0,
-            readyChapters,
-        };
-    }, [chaptersData]);
-
     // True kapag kahit isang milestone (sa kahit anong chapter) ay published na
     const hasPublished = useMemo(
         () =>
@@ -1001,7 +803,8 @@ export function ChapterMilestoneTracker({
         const res = await addMilestoneItem(chapterId, {
             label: newMilestone.label.trim(),
             description: newMilestone.description.trim(),
-            isRequired: newMilestone.isRequired,
+            // Wala nang checkbox sa UI; default na required para tugma sa backend
+            isRequired: true,
             order: currentChapterDoc.milestones.length + 1,
         });
 
@@ -1010,7 +813,7 @@ export function ChapterMilestoneTracker({
             return;
         }
 
-        setNewMilestone({ label: "", description: "", isRequired: true });
+        setNewMilestone({ label: "", description: "" });
         setShowAddMilestone(false);
         notify(`Added milestone to ${selectedChapter}`);
     };
@@ -1176,50 +979,17 @@ export function ChapterMilestoneTracker({
 
             {!hasPublished && (
                 <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-30">
-                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-                        <div>
-                            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                                <Layers className="w-4 h-4" />
-                                <span>Chapter Milestone & Checklist Tracker</span>
-                            </div>
-                            <h1 className="text-xl sm:text-2xl font-bold tracking-tight mt-0.5">
-                                Title:{" "}
-                                <span className="font-mono text-base sm:text-lg">
-                                    {proposedTitleId}
-                                </span>
-                            </h1>
+                    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+                        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                            <Layers className="w-4 h-4" />
+                            <span>Chapter Milestone & Checklist Tracker</span>
                         </div>
-
-                        <div className="flex items-center gap-3">
-                            <div className="bg-slate-100 dark:bg-slate-800 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700">
-                                <div className="text-[11px] uppercase font-semibold text-slate-500">
-                                    Overall Progress
-                                </div>
-                                <div className="flex items-baseline gap-2">
-                                    <span className="text-lg font-bold text-indigo-600 dark:text-indigo-400">
-                                        {overallStats.overallPercentage}%
-                                    </span>
-                                    <span className="text-xs text-slate-500">
-                                        ({overallStats.completedMilestones}/
-                                        {overallStats.totalMilestones})
-                                    </span>
-                                </div>
-                            </div>
-
-                            <div className="bg-slate-100 dark:bg-slate-800 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700">
-                                <div className="text-[11px] uppercase font-semibold text-slate-500">
-                                    Chapters Ready
-                                </div>
-                                <div className="flex items-baseline gap-1">
-                                    <span className="text-lg font-bold text-emerald-600 dark:text-emerald-400">
-                                        {overallStats.readyChapters}
-                                    </span>
-                                    <span className="text-xs text-slate-500">
-                                        / {CHAPTERS.length}
-                                    </span>
-                                </div>
-                            </div>
-                        </div>
+                        <h1 className="text-xl sm:text-2xl font-bold tracking-tight mt-0.5">
+                            Title:{" "}
+                            <span className="font-mono text-base sm:text-lg">
+                                {proposedTitleId}
+                            </span>
+                        </h1>
                     </div>
                 </header>
             )}
@@ -1227,9 +997,7 @@ export function ChapterMilestoneTracker({
             <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
                     <ChapterSidebar
-                        chaptersData={chaptersData}
                         selectedChapter={selectedChapter}
-                        hideInfoCard={hasPublished}
                         onSelectChapter={(ch) => {
                             setSelectedChapter(ch);
                             setShowAddMilestone(false);
@@ -1283,37 +1051,20 @@ export function ChapterMilestoneTracker({
                                     placeholder="Short description or deliverable criteria..."
                                     className="w-full text-xs sm:text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-2"
                                 />
-                                <div className="flex items-center justify-between pt-1">
-                                    <label className="inline-flex items-center gap-2 text-xs sm:text-sm cursor-pointer">
-                                        <input
-                                            type="checkbox"
-                                            checked={newMilestone.isRequired}
-                                            onChange={(e) =>
-                                                setNewMilestone((prev) => ({
-                                                    ...prev,
-                                                    isRequired: e.target.checked,
-                                                }))
-                                            }
-                                            className="rounded border-slate-300 text-indigo-600"
-                                        />
-                                        Required milestone
-                                    </label>
-
-                                    <div className="flex items-center gap-2">
-                                        <button
-                                            type="button"
-                                            onClick={() => setShowAddMilestone(false)}
-                                            className="px-3 py-1.5 rounded-xl text-xs font-medium text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800"
-                                        >
-                                            Cancel
-                                        </button>
-                                        <button
-                                            type="submit"
-                                            className="px-4 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-medium"
-                                        >
-                                            Save Milestone
-                                        </button>
-                                    </div>
+                                <div className="flex items-center justify-end gap-2 pt-1">
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowAddMilestone(false)}
+                                        className="px-3 py-1.5 rounded-xl text-xs font-medium text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800"
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        className="px-4 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-medium"
+                                    >
+                                        Save Milestone
+                                    </button>
                                 </div>
                             </form>
                         )}

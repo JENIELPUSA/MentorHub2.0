@@ -1,93 +1,66 @@
+
 const mongoose = require("mongoose");
 
-const YEAR_LEVEL = ["1st", "2nd", "3rd", "4th", "5th"];
+// =========================================================
+// STUDENT SCHEMA
+// Fields: No, Code, Name, Sex, Course, Year, CP Nos, Email
+// =========================================================
 
 const StudentSchema = new mongoose.Schema(
     {
-        first_name: {
-            type: String,
-            required: [true, "First name is required"],
-            trim: true,
-        },
-        last_name: {
-            type: String,
-            required: [true, "Last name is required"],
-            trim: true,
-        },
-        middle_name: {
-            type: String,
-            trim: true,
+        no: {
+            type: Number,
             default: null,
         },
-        suffix: {
+
+        code: {
             type: String,
+            required: [true, "Code is required"],
+            unique: true,
             trim: true,
-            enum: ["Jr.", "Sr.", "II", "III", "IV", "V", null],
-            default: null,
+            uppercase: true,
         },
-        gender: {
+
+        name: {
             type: String,
-            enum: ["male", "female"],
-            default: null,
-        },
-        birthDate: {
-            type: Date,
-            default: null,
-        },
-        contactNumber: {
-            type: String,
+            required: [true, "Name is required"],
             trim: true,
-            validate: {
-                validator: function (v) {
-                    return !v || /^(\+63|0)?[0-9]{10,11}$/.test(v);
-                },
-                message: "Please provide a valid Philippine contact number",
-            },
-            default: null,
         },
-        address: {
+
+        sex: {
             type: String,
             trim: true,
             default: null,
         },
-        departmentId: {
-            type: mongoose.Schema.Types.ObjectId,
-            ref: "Department",
-            required: [true, "Department ID is required"],
-        },
-        groupId: {
-            type: mongoose.Schema.Types.ObjectId,
-            ref: "Group",
-            default: null,
-        },
-        yearLevel: {
-            type: String,
-            enum: YEAR_LEVEL,
-            default: "1st",
-        },
+
         course: {
             type: String,
             trim: true,
+            default: null,
         },
-        major: {
+
+        year: {
             type: String,
             trim: true,
             default: null,
         },
-        // =========================================================
-        // REFERRAL SYSTEM - WALANG MIDDLEWARE
-        // =========================================================
-        referralCode: {
+
+        cpNos: {
             type: String,
             trim: true,
-            uppercase: true,
             default: null,
         },
-        referredBy: {
+
+        email: {
             type: String,
             trim: true,
-            uppercase: true,
+            lowercase: true,
             default: null,
+            validate: {
+                validator: (v) =>
+                    !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v),
+                message: "Please provide a valid email address",
+            },
         },
     },
     {
@@ -97,38 +70,27 @@ const StudentSchema = new mongoose.Schema(
     }
 );
 
-// TANGGAL NA ANG PRE-SAVE MIDDLEWARE PARA SA REFERRAL CODE
+// =========================================================
+// AUTO-GENERATE NO FIELD - PRE SAVE
+// =========================================================
 
-// Full name without suffix
-StudentSchema.virtual("fullName").get(function () {
-    const nameParts = [this.first_name, this.middle_name, this.last_name]
-        .filter(Boolean);
-    return nameParts.join(" ");
+StudentSchema.pre("save", async function () {
+    if (this.no !== null && this.no !== undefined) {
+        return;
+    }
+
+    const lastDoc = await this.constructor
+        .findOne({ no: { $ne: null } })
+        .sort({ no: -1 })
+        .select("no");
+
+    this.no = lastDoc?.no ? lastDoc.no + 1 : 1;
 });
 
-// Full name with suffix
-StudentSchema.virtual("fullNameWithSuffix").get(function () {
-    const name = this.fullName;
-    return this.suffix ? `${name} ${this.suffix}` : name;
-});
+// =========================================================
+// VIRTUAL POPULATE FIELDS
+// =========================================================
 
-// Get department details (populated)
-StudentSchema.virtual("departmentDetails", {
-    ref: "Department",
-    localField: "departmentId",
-    foreignField: "_id",
-    justOne: true,
-});
-
-// Get group details (populated)
-StudentSchema.virtual("groupDetails", {
-    ref: "Group",
-    localField: "groupId",
-    foreignField: "_id",
-    justOne: true,
-});
-
-// Get user details (populated)
 StudentSchema.virtual("userDetails", {
     ref: "User",
     localField: "userId",
@@ -136,73 +98,56 @@ StudentSchema.virtual("userDetails", {
     justOne: true,
 });
 
-// Get age
-StudentSchema.virtual("age").get(function () {
-    if (!this.birthDate) return null;
-    const today = new Date();
-    const birthDate = new Date(this.birthDate);
-    let age = today.getFullYear() - birthDate.getFullYear();
-    const monthDiff = today.getMonth() - birthDate.getMonth();
-    if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
-        age--;
-    }
-    return age;
-});
+// =========================================================
+// STATIC METHODS
+// =========================================================
 
-// Assign to group
-StudentSchema.methods.assignGroup = function (groupId) {
-    this.groupId = groupId;
-    return this.save();
-};
-
-// Remove from group
-StudentSchema.methods.removeFromGroup = function () {
-    this.groupId = null;
-    return this.save();
-};
-
-// Find students by department
-StudentSchema.statics.findByDepartment = function (departmentId) {
-    return this.find({ departmentId: departmentId });
-};
-
-// Find students by group
-StudentSchema.statics.findByGroup = function (groupId) {
-    return this.find({ groupId: groupId });
-};
-
-// Find students by year level
-StudentSchema.statics.findByYearLevel = function (yearLevel) {
-    return this.find({ yearLevel: yearLevel });
-};
-
-// Find student by referral code
-StudentSchema.statics.findByReferralCode = function (referralCode) {
-    return this.findOne({ referralCode: referralCode.toUpperCase().trim() });
-};
-
-// Find students referred by a specific referral code
-StudentSchema.statics.findByReferredBy = function (referredBy) {
-    return this.find({ referredBy: referredBy.toUpperCase().trim() });
-};
-
-// Search students by name
-StudentSchema.statics.search = function (query) {
-    return this.find({
-        $or: [
-            { first_name: { $regex: query, $options: "i" } },
-            { last_name: { $regex: query, $options: "i" } },
-        ]
+// Find student by Code
+StudentSchema.statics.findByCode = function (code) {
+    return this.findOne({
+        code: String(code).trim().toUpperCase(),
     });
 };
 
-// Indexes
-StudentSchema.index({ departmentId: 1 });
-StudentSchema.index({ groupId: 1 });
-StudentSchema.index({ yearLevel: 1 });
-StudentSchema.index({ first_name: 1, last_name: 1 });
-StudentSchema.index({ referralCode: 1 });
-StudentSchema.index({ referredBy: 1 });
-StudentSchema.index({ createdAt: -1 });
+// Find students by Year
+StudentSchema.statics.findByYear = function (year) {
+    return this.find({ year });
+};
 
-module.exports = mongoose.model("Student", StudentSchema);
+// Search students
+StudentSchema.statics.search = function (query) {
+    const escaped = String(query || "")
+        .trim()
+        .replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+    if (!escaped) {
+        return this.find({});
+    }
+
+    return this.find({
+        $or: [
+            { code: { $regex: escaped, $options: "i" } },
+            { name: { $regex: escaped, $options: "i" } },
+            { course: { $regex: escaped, $options: "i" } },
+            { email: { $regex: escaped, $options: "i" } },
+            { cpNos: { $regex: escaped, $options: "i" } },
+        ],
+    });
+};
+
+// =========================================================
+// INDEXES
+// =========================================================
+
+StudentSchema.index({ year: 1 });
+StudentSchema.index({ name: 1 });
+StudentSchema.index({ createdAt: -1 });
+StudentSchema.index({ no: 1 });
+
+// =========================================================
+// MODEL EXPORT
+// =========================================================
+
+const StudentModel = mongoose.model("Student", StudentSchema);
+
+module.exports = StudentModel;
