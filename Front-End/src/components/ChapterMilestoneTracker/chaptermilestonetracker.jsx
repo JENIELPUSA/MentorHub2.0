@@ -984,12 +984,6 @@ export function ChapterMilestoneTracker({
                             <Layers className="w-4 h-4" />
                             <span>Chapter Milestone & Checklist Tracker</span>
                         </div>
-                        <h1 className="text-xl sm:text-2xl font-bold tracking-tight mt-0.5">
-                            Title:{" "}
-                            <span className="font-mono text-base sm:text-lg">
-                                {proposedTitleId}
-                            </span>
-                        </h1>
                     </div>
                 </header>
             )}

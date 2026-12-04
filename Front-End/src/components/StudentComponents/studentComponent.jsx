@@ -266,8 +266,8 @@ const StudentManagement = () => {
             console.error("Student save error:", error);
             setErrorMessage(
                 error.response?.data?.message ||
-                    error.message ||
-                    "Something went wrong while saving the student."
+                error.message ||
+                "Something went wrong while saving the student."
             );
         } finally {
             setSubmitting(false);
@@ -705,9 +705,8 @@ const StudentManagement = () => {
                                 displayedStudents.map((student) => (
                                     <tr
                                         key={student._id}
-                                        className={`transition hover:bg-gray-50 ${
-                                            contextLoading ? "opacity-60" : ""
-                                        }`}
+                                        className={`transition hover:bg-gray-50 ${contextLoading ? "opacity-60" : ""
+                                            }`}
                                     >
                                         <td className="px-5 py-4 text-gray-500">
                                             {student.no || "—"}
@@ -954,8 +953,8 @@ const StudentManagement = () => {
                                     {submitting
                                         ? "Saving..."
                                         : editingStudent
-                                        ? "Update Student"
-                                        : "Save Student"}
+                                            ? "Update Student"
+                                            : "Save Student"}
                                 </button>
                             </div>
                         </form>
@@ -1036,13 +1035,12 @@ const StudentManagement = () => {
                         <div className="space-y-4 p-6">
                             {bulkResult && (
                                 <div
-                                    className={`rounded-lg border px-4 py-3 text-sm ${
-                                        bulkResult.success
-                                            ? "border-green-200 bg-green-50 text-green-700"
-                                            : bulkResult.partial
+                                    className={`rounded-lg border px-4 py-3 text-sm ${bulkResult.success
+                                        ? "border-green-200 bg-green-50 text-green-700"
+                                        : bulkResult.partial
                                             ? "border-amber-200 bg-amber-50 text-amber-700"
                                             : "border-red-200 bg-red-50 text-red-700"
-                                    }`}
+                                        }`}
                                 >
                                     <p className="font-medium">{bulkResult.message}</p>
 
@@ -1074,18 +1072,18 @@ const StudentManagement = () => {
                                     No, Code, Name, Sex, Course, Year, CP Nos, Email
                                 </code>
                                 <br />
-                                <span className="text-xs text-gray-500">No ay auto-generate (pangako na walang duplicate)</span>
+                                <span className="text-xs text-gray-500">No is auto-generated (guaranteed no duplicates)</span>
                             </p>
 
                             <p className="text-xs text-gray-500">
-                                💡 Ang header row ay awtomatikong hinahanap, at ang mga column ay
-                                kinukuha ayon sa pangalan (kahit ano ang pagkakasunod-sunod). Ang{" "}
-                                <code>CP Nos and Email</code> na pinagsama sa iisang column ay
-                                hinahati rin.
+                                The header row is automatically detected, and columns are identified
+                                by their names regardless of their order. The{" "}
+                                <code>CP Nos and Email</code> combined in a single column are also
+                                automatically separated.
                             </p>
 
                             <p className="text-xs text-gray-500">
-                                ⚠️ Required columns: <code>Code</code> at <code>Name</code>.
+                                Required columns: <code>Code</code> at <code>Name</code>.
                             </p>
 
                             <input
@@ -1107,9 +1105,8 @@ const StudentManagement = () => {
                                         <div
                                             className="h-full bg-blue-700 transition-all"
                                             style={{
-                                                width: `${
-                                                    (bulkProgress.current / bulkProgress.total) * 100
-                                                }%`,
+                                                width: `${(bulkProgress.current / bulkProgress.total) * 100
+                                                    }%`,
                                             }}
                                         />
                                     </div>

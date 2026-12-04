@@ -172,13 +172,6 @@ export default function AuditLogs() {
                     </div>
                     <div className="flex items-center gap-3">
                         <button
-                            onClick={handleExport}
-                            className="hidden sm:inline-flex items-center space-x-2 px-3.5 py-2 text-sm font-medium rounded-lg text-blue-900 bg-white border border-blue-200 hover:bg-blue-50 transition shadow-sm"
-                        >
-                            <Download className="w-4 h-4" />
-                            <span>Export CSV</span>
-                        </button>
-                        <button
                             onClick={handleRefresh}
                             className="inline-flex items-center space-x-2 px-4 py-2 bg-blue-900 hover:bg-blue-950 text-white text-sm font-semibold rounded-xl shadow-md transition active:scale-95"
                         >
